@@ -10,11 +10,14 @@ import {
   Send,
   Trash2,
   FileText,
-  Clock
+  Clock,
+  EyeOff,
+  Edit2
 } from 'lucide-react';
 import { CapsuleBuilder, type ExcerptItem } from '../../capsule/capsuleBuilder';
 import { CapsuleGuard } from '../../capsule/capsuleGuard';
 import { HybridRouter } from '../../ai/hybridRouter';
+import { isCloudConfigured } from '../../config/firebaseStatus';
 import type { Memory, ContextCapsule } from '../../types';
 
 interface CapsuleModalProps {
@@ -33,6 +36,10 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({
   const [synthesisResult, setSynthesisResult] = useState<any | null>(null);
   const [tamperSimulated, setTamperSimulated] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [previousDigest, setPreviousDigest] = useState<string | null>(null);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editedText, setEditedText] = useState<string>('');
+  const cloudConfigured = isCloudConfigured();
 
   // Generate draft capsule from candidate memories
   const handleBuildDraft = async () => {
@@ -61,6 +68,7 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({
 
   const handleRemoveExcerpt = async (index: number) => {
     if (!activeCapsule) return;
+    setPreviousDigest(activeCapsule.payloadDigest);
     const updatedItems = excerptItems.filter((_, i) => i !== index);
     const updatedExcerpts = updatedItems.map(i => i.excerpt);
     const updatedMemoryIds = updatedItems.map(i => i.memoryId);
@@ -76,8 +84,32 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({
       selectedExcerpts: updatedExcerpts,
       selectedMemoryIds: updatedMemoryIds,
       payloadDigest: newDigest,
+      status: 'awaiting_approval',
     });
     setExcerptItems(updatedItems);
+  };
+
+  const handleSaveEditedExcerpt = async (index: number) => {
+    if (!activeCapsule) return;
+    setPreviousDigest(activeCapsule.payloadDigest);
+    const updatedItems = [...excerptItems];
+    updatedItems[index].excerpt = editedText;
+    const updatedExcerpts = updatedItems.map(i => i.excerpt);
+
+    const newDigest = await CapsuleBuilder.computePayloadDigest(
+      purpose,
+      updatedExcerpts,
+      activeCapsule.selectedMemoryIds
+    );
+
+    setActiveCapsule({
+      ...activeCapsule,
+      selectedExcerpts: updatedExcerpts,
+      payloadDigest: newDigest,
+      status: 'awaiting_approval',
+    });
+    setExcerptItems(updatedItems);
+    setEditingIndex(null);
   };
 
   const handleApproveCapsule = async () => {
@@ -217,40 +249,87 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({
             {excerptItems.map((item, idx) => (
               <div
                 key={idx}
-                className="p-3 rounded-xl bg-midnight-950 border border-midnight-800 flex items-start justify-between gap-3 text-xs"
+                className="p-3.5 rounded-xl bg-midnight-950 border border-midnight-800 space-y-2 text-xs"
               >
-                <div className="space-y-1">
+                <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2 font-mono text-[11px]">
                     <span className="text-vault-violetLight font-semibold">{item.title}</span>
                     <span className="text-slate-600">·</span>
                     <span className="text-slate-500 italic">{item.reason}</span>
                   </div>
-                  <p className="text-slate-300 leading-relaxed font-sans">{item.excerpt}</p>
+
+                  <div className="flex items-center space-x-1.5">
+                    <button
+                      onClick={() => {
+                        setEditingIndex(editingIndex === idx ? null : idx);
+                        setEditedText(item.excerpt);
+                      }}
+                      className="text-slate-400 hover:text-white p-1 rounded hover:bg-midnight-900"
+                      title="Edit / redact text in this excerpt"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleRemoveExcerpt(idx)}
+                      className="text-slate-500 hover:text-vault-rose p-1 rounded hover:bg-midnight-900"
+                      title="Remove this excerpt from transmission"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
-                <button
-                  onClick={() => handleRemoveExcerpt(idx)}
-                  className="text-slate-500 hover:text-vault-rose p-1 shrink-0"
-                  title="Remove this excerpt from transmission"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {editingIndex === idx ? (
+                  <div className="space-y-2 pt-1">
+                    <textarea
+                      value={editedText}
+                      onChange={e => setEditedText(e.target.value)}
+                      rows={3}
+                      className="w-full p-2 rounded-lg bg-midnight-900 border border-midnight-700 text-xs text-white focus:outline-none focus:border-vault-violet font-sans leading-relaxed"
+                    />
+                    <div className="flex justify-end space-x-2">
+                      <button
+                        onClick={() => setEditingIndex(null)}
+                        className="px-2.5 py-1 rounded text-[11px] text-slate-400 bg-midnight-900"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        onClick={() => handleSaveEditedExcerpt(idx)}
+                        className="px-2.5 py-1 rounded text-[11px] font-medium text-white bg-vault-violet"
+                      >
+                        Apply Redaction & Re-hash
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-slate-300 leading-relaxed font-sans">{item.excerpt}</p>
+                )}
               </div>
             ))}
           </div>
 
-          {/* Payload Digest Box */}
-          <div className="p-3 rounded-xl bg-midnight-950 border border-midnight-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center space-x-2 font-mono text-[11px]">
-              <Hash className="w-3.5 h-3.5 text-vault-electricLight" />
-              <span className="text-slate-400">SHA-256 Payload Digest:</span>
-              <code className="text-slate-200 font-bold">{activeCapsule.payloadDigest}</code>
+          {/* Payload Digest Box with Diff */}
+          <div className="p-3.5 rounded-xl bg-midnight-950 border border-midnight-800 space-y-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center space-x-2 font-mono text-[11px]">
+                <Hash className="w-3.5 h-3.5 text-vault-electricLight" />
+                <span className="text-slate-400">Current Payload Digest:</span>
+                <code className="text-emerald-400 font-bold">{activeCapsule.payloadDigest}</code>
+              </div>
+
+              {activeCapsule.approvedAt && (
+                <div className="flex items-center space-x-1 font-mono text-[11px] text-emerald-400">
+                  <Clock className="w-3 h-3" />
+                  <span>Approved at {new Date(activeCapsule.approvedAt).toLocaleTimeString()}</span>
+                </div>
+              )}
             </div>
 
-            {activeCapsule.approvedAt && (
-              <div className="flex items-center space-x-1 font-mono text-[11px] text-emerald-400">
-                <Clock className="w-3 h-3" />
-                <span>Approved at {new Date(activeCapsule.approvedAt).toLocaleTimeString()}</span>
+            {previousDigest && previousDigest !== activeCapsule.payloadDigest && (
+              <div className="p-2 rounded-lg bg-midnight-900 border border-midnight-800 text-[10px] font-mono text-slate-400 flex items-center justify-between">
+                <span>Previous Digest: <del className="text-slate-500">{previousDigest.slice(0, 24)}...</del></span>
+                <span className="text-vault-violetLight">Digest updated in real-time</span>
               </div>
             )}
           </div>
@@ -282,14 +361,19 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({
             ) : (
               <button
                 onClick={handleExecuteCloudSynthesis}
-                disabled={isSynthesizing}
-                className="px-4 py-2 rounded-xl text-xs font-medium text-white bg-gradient-to-r from-vault-violet to-vault-electric hover:opacity-90 active:scale-95 disabled:opacity-40 transition-all shadow-md shadow-vault-violet/20 flex items-center space-x-1.5"
+            disabled={isSynthesizing || !cloudConfigured}
+            className="px-4 py-2 rounded-xl text-xs font-medium text-white bg-gradient-to-r from-vault-violet to-vault-electric hover:opacity-90 active:scale-95 disabled:opacity-40 transition-all shadow-md shadow-vault-violet/20 flex items-center space-x-1.5"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>{isSynthesizing ? 'Executing Firebase AI Logic...' : 'Transmit Approved Capsule to Cloud AI'}</span>
+            <span>{isSynthesizing ? 'Executing Firebase AI Logic...' : cloudConfigured ? 'Transmit Approved Capsule to Cloud AI' : 'Cloud Setup Required'}</span>
               </button>
             )}
           </div>
+          {!cloudConfigured && activeCapsule.status === 'approved' && (
+            <p role="status" className="text-right text-[11px] text-amber-300">
+              Cloud inference is unavailable until Firebase web app settings and a reCAPTCHA Enterprise site key are configured. Attestation is checked when a request is made.
+            </p>
+          )}
         </div>
       )}
 

@@ -89,7 +89,6 @@ export class HybridRouter {
     }
 
     // 3. CHECK_MODEL_READINESS & SELECT_PERMITTED_PROVIDER
-    let provider: 'CHROME_PROMPT_API' | 'FIREBASE_AI_LOGIC' = 'CHROME_PROMPT_API';
     let outputRaw = '';
     let execSource: InferenceSource = 'FAILED';
     let modelId = '';
@@ -97,7 +96,6 @@ export class HybridRouter {
 
     try {
       if (mode === 'LOCAL_ONLY') {
-        provider = 'CHROME_PROMPT_API';
         const prompt = JSON.stringify(req.input);
         const res = await LocalInferenceProvider.execute(prompt, undefined, req.taskType);
         outputRaw = res.output;
@@ -105,9 +103,7 @@ export class HybridRouter {
         modelId = res.modelIdentifier;
         duration = res.durationMs;
       } else if (mode === 'CLOUD_AFTER_APPROVAL') {
-        provider = 'FIREBASE_AI_LOGIC';
-        const prompt = `Perform task: ${req.taskType}. Input: ${JSON.stringify(req.input)}`;
-        const res = await CloudInferenceProvider.executeWithCapsule(req.contextCapsule!, prompt);
+        const res = await CloudInferenceProvider.executeWithCapsule(req.contextCapsule!, req.taskType);
         outputRaw = res.output;
         execSource = res.source;
         modelId = res.modelIdentifier;
@@ -145,9 +141,7 @@ export class HybridRouter {
           modelId = res.modelIdentifier;
           duration = res.durationMs;
         } catch (e) {
-          provider = 'FIREBASE_AI_LOGIC';
-          const prompt = `Fallback execution for ${req.taskType}: ${JSON.stringify(req.input)}`;
-          const res = await CloudInferenceProvider.executeWithCapsule(req.contextCapsule, prompt);
+          const res = await CloudInferenceProvider.executeWithCapsule(req.contextCapsule, req.taskType);
           outputRaw = res.output;
           execSource = res.source;
           modelId = res.modelIdentifier;
@@ -166,8 +160,16 @@ export class HybridRouter {
 
       const outputValidation = taskDef.outputSchema.safeParse(parsedJson);
       if (!outputValidation.success) {
-        // If strict schema fails, attempt soft adaptation for demonstration resiliency
-        console.warn('Output schema mismatch:', outputValidation.error);
+        const message = `Model output did not match the ${req.taskType} response schema: ${outputValidation.error.message}`;
+        await this.recordFailure(requestId, req, startTime, 'INVALID_MODEL_OUTPUT', message);
+        return {
+          success: false,
+          source: 'FAILED',
+          modelIdentifier: modelId || 'none',
+          durationMs: Date.now() - startTime,
+          error: message,
+          requestId,
+        };
       }
 
       // 5. RECORD_RESULT
@@ -175,7 +177,11 @@ export class HybridRouter {
       await AuditLogger.logEvent({
         requestId,
         taskType: req.taskType,
-        provider,
+        provider: execSource === 'SDK_REPORTED_IN_CLOUD'
+          ? 'FIREBASE_AI_LOGIC'
+          : modelId.includes('Firebase AI Logic')
+            ? 'FIREBASE_AI_LOGIC_ON_DEVICE'
+            : 'CHROME_PROMPT_API',
         requestedMode: mode,
         actualSource: execSource,
         modelId,
@@ -217,11 +223,14 @@ export class HybridRouter {
     errorMsg: string
   ): Promise<void> {
     const completionTime = Date.now();
+    const requestedMode = req.mode || TASK_REGISTRY[req.taskType]?.defaultMode || 'LOCAL_ONLY';
     await AuditLogger.logEvent({
       requestId,
       taskType: req.taskType,
-      provider: 'CHROME_PROMPT_API',
-      requestedMode: req.mode || 'LOCAL_ONLY',
+      provider: requestedMode === 'CLOUD_AFTER_APPROVAL' || req.taskType === 'SYNTHESIZE_MEMORIES'
+        ? 'FIREBASE_AI_LOGIC'
+        : 'CHROME_PROMPT_API',
+      requestedMode,
       actualSource: 'FAILED',
       modelId: 'none',
       relatedMemoryIds: req.relatedMemoryIds || [],

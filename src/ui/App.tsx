@@ -14,6 +14,8 @@ import { IdeaTrailView } from './components/IdeaTrailView';
 import { ForgottenGems } from './components/ForgottenGems';
 import { PrivacyCenter } from './components/PrivacyCenter';
 import { DemoSuite } from './components/DemoSuite';
+import { ModelPreflightModal } from './components/ModelPreflightModal';
+import { CommandPalette } from './components/CommandPalette';
 import type { VaultMetadata, Memory } from '../types';
 
 export const App: React.FC = () => {
@@ -25,8 +27,22 @@ export const App: React.FC = () => {
   const [capabilities, setCapabilities] = useState<DeviceCapabilities | null>(null);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [focalMemoryForTrail, setFocalMemoryForTrail] = useState<Memory | null>(null);
+  const [isPreflightOpen, setIsPreflightOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
 
-  // Monitor network status
+  // Global keyboard shortcuts (Ctrl+K or Cmd+K)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (isUnlocked) {
+          setIsCommandPaletteOpen(prev => !prev);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isUnlocked]);
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
@@ -129,6 +145,27 @@ export const App: React.FC = () => {
         onLock={handleLock}
         capabilities={capabilities}
         isOnline={isOnline}
+        onOpenPreflight={() => setIsPreflightOpen(true)}
+        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+      />
+
+      <ModelPreflightModal
+        isOpen={isPreflightOpen}
+        onClose={() => setIsPreflightOpen(false)}
+        capabilities={capabilities}
+      />
+
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        setActiveTab={setActiveTab}
+        onOpenPreflight={() => setIsPreflightOpen(true)}
+        onLockVault={handleLock}
+        memories={memories}
+        onSelectMemory={(mem) => {
+          setFocalMemoryForTrail(mem);
+          setActiveTab('trails');
+        }}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -186,6 +223,8 @@ export const App: React.FC = () => {
                 metadata={vaultMeta}
                 capabilities={capabilities}
                 memories={memories}
+                onOpenPreflight={() => setIsPreflightOpen(true)}
+                onReloadMemories={loadDecryptedMemories}
               />
             )}
 

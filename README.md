@@ -11,10 +11,11 @@ People continuously generate valuable thoughts—personal ideas, study notes, re
 **MINDVAULT** transforms them into an interconnected, searchable, verifiable personal knowledge continuity system.
 
 - **Local Memory:** User knowledge is preserved on-device in IndexedDB using envelope **AES-256-GCM** encryption with an **Argon2id**-derived KEK.
-- **Local AI:** Genuine supported on-device inference using **Chrome Desktop Prompt API (Gemini Nano)** for summarization, tag extraction, and title suggestions with zero cloud egress.
+- **Local AI:** Firebase AI Logic `ONLY_ON_DEVICE` inference (Chrome Desktop 139+) when configured, with a strict no-cloud Prompt API/offline fallback. Cloud fallback is never implicit.
 - **Memory Receipts:** Separates provenance from generative truth. Every AI claim is bound to verifiable character offsets and SHA-256 quote hashes against immutable note versions.
 - **Private Context Capsule:** Users retain absolute veto power. No memory is sent to cloud AI without explicit excerpt review and deterministic SHA-256 payload locking.
-- **Firebase AI Logic:** Cloud reasoning with production **App Check** attestation and execution-source transparency.
+- **Firebase AI Logic:** Official Firebase AI Logic Web SDK for cloud reasoning. Cloud requests fail closed unless Firebase and App Check are configured; responses are accepted only when the SDK reports cloud execution.
+- **Thought Continuity:** While capturing a note, MindVault surfaces a few strong local matches with the exact shared terms and excerpt, helping users reconnect an idea before saving it again.
 
 ---
 
@@ -22,14 +23,14 @@ People continuously generate valuable thoughts—personal ideas, study notes, re
 
 ### 1. Requirements
 - Node.js $\ge 20$ (Tested on v24.21.0, npm 11.19.0)
-- Google Chrome Desktop (v128+ recommended for on-device Prompt API)
+- Google Chrome Desktop v139+ for Firebase AI Logic on-device inference. Other environments use the disclosed offline rule processor.
 
 ### 2. Installation & Test Suite
 ```bash
 # Install dependencies
 npm install
 
-# Run 27 automated unit and integration tests
+# Run automated unit and integration tests
 npm test
 
 # Build production bundle
@@ -38,6 +39,8 @@ npm run build
 # Start local development server
 npm run dev
 ```
+
+To configure Firebase cloud reasoning, copy `.env.example` to `.env.local`, fill in your Firebase web app and reCAPTCHA Enterprise site key, then follow [Firebase Setup & App Check](docs/FIREBASE_SETUP.md). Without this configuration, the vault and offline features continue to work and cloud reasoning fails closed.
 
 ---
 

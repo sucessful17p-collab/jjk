@@ -36,17 +36,35 @@ export class CapabilityResolver {
 
     const os = isWindows ? 'Windows' : isMac ? 'macOS' : isLinux ? 'Linux' : 'Other';
 
-    // Inspect Chrome Prompt API (window.ai)
+    // Inspect the current Chrome Prompt API, with the legacy window.ai shape
+    // retained for older Chromium builds.
     let promptApiAvailable = false;
     let modelAvailability: DeviceCapabilities['modelAvailability'] = 'unsupported';
     let modelIdentifier = 'Gemini Nano (Prompt API)';
 
-    // @ts-ignore
-    const ai = typeof window !== 'undefined' ? (window.ai || (window as any).chrome?.ai) : undefined;
-    if (ai && ai.languageModel) {
+    const languageModel = (globalThis as any).LanguageModel;
+    const legacyLanguageModel = typeof window !== 'undefined'
+      ? ((window as any).ai || (window as any).chrome?.ai)?.languageModel
+      : undefined;
+    if (languageModel?.availability) {
       promptApiAvailable = true;
       try {
-        const capabilities = await ai.languageModel.capabilities();
+        const availability = await languageModel.availability({
+          expectedInputs: [{ type: 'text', languages: ['en'] }],
+          expectedOutputs: [{ type: 'text', languages: ['en'] }],
+        });
+        modelAvailability = availability === 'available'
+          ? 'readily'
+          : availability === 'downloadable' || availability === 'downloading'
+            ? 'after-download'
+            : availability === 'unavailable' ? 'no' : 'unsupported';
+      } catch (e) {
+        modelAvailability = 'no';
+      }
+    } else if (legacyLanguageModel) {
+      promptApiAvailable = true;
+      try {
+        const capabilities = await legacyLanguageModel.capabilities();
         modelAvailability = capabilities.available || 'no';
       } catch (e) {
         modelAvailability = 'no';
@@ -66,7 +84,7 @@ export class CapabilityResolver {
       }
     }
 
-    const isChromeDesktop = isChrome && (isWindows || isMac || isLinux) && (chromeVersion ? chromeVersion >= 128 : false);
+    const isChromeDesktop = isChrome && (isWindows || isMac || isLinux) && (chromeVersion ? chromeVersion >= 139 : false);
 
     let hardwareReadiness: DeviceCapabilities['hardwareReadiness'] = 'UNSUPPORTED';
     if (promptApiAvailable && modelAvailability === 'readily') {
@@ -88,7 +106,7 @@ export class CapabilityResolver {
       modelIdentifier,
       freeStorageGb,
       hardwareReadiness,
-      sdkVersion: '11.4.0',
+      sdkVersion: '12.5.0',
       details: promptApiAvailable
         ? `Prompt API detected (${modelAvailability}). Desktop Chrome ${chromeVersion || ''} on ${os}.`
         : `Native Prompt API not detected in this session. Running with hybrid orchestration.`
@@ -104,10 +122,34 @@ export class CapabilityResolver {
   public static async initializeDeviceModel(): Promise<boolean> {
     try {
       // @ts-ignore
-      const ai = typeof window !== 'undefined' ? (window.ai || (window as any).chrome?.ai) : undefined;
-      if (ai && ai.languageModel) {
+      const languageModel = (globalThis as any).LanguageModel;
+      const legacyLanguageModel = typeof window !== 'undefined'
+        ? ((window as any).ai || (window as any).chrome?.ai)?.languageModel
+        : undefined;
+      if (languageModel?.availability) {
         // Explicitly create an initial session to prime the on-device model
-        const session = await ai.languageModel.create();
+        const availability = await languageModel.availability({
+          expectedInputs: [{ type: 'text', languages: ['en'] }],
+          expectedOutputs: [{ type: 'text', languages: ['en'] }],
+        });
+        // Capability inspection must not trigger a multi-gigabyte background download.
+        if (availability !== 'available') {
+          this.isInitialized = false;
+          return false;
+        }
+        const session = await languageModel.create();
+        if (session) {
+          this.isInitialized = true;
+          session.destroy?.();
+          return true;
+        }
+      } else if (legacyLanguageModel) {
+        const capabilities = await legacyLanguageModel.capabilities();
+        if (capabilities.available !== 'readily') {
+          this.isInitialized = false;
+          return false;
+        }
+        const session = await legacyLanguageModel.create();
         if (session) {
           this.isInitialized = true;
           session.destroy?.();

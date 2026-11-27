@@ -117,7 +117,7 @@ export interface AuditEvent {
   id: string;
   requestId: string;
   taskType: string;
-  provider: "CHROME_PROMPT_API" | "FIREBASE_AI_LOGIC" | "SIMULATED_TEST";
+  provider: "CHROME_PROMPT_API" | "FIREBASE_AI_LOGIC" | "FIREBASE_AI_LOGIC_ON_DEVICE" | "SIMULATED_TEST";
   requestedMode: PrivacyMode;
   actualSource: InferenceSource;
   modelId: string;

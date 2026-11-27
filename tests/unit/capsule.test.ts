@@ -74,4 +74,24 @@ describe('Private Context Capsule Subsystem', () => {
       CapsuleGuard.assertCanTransmit(approved, tamperedExcerpts, approved.selectedMemoryIds)
     ).rejects.toThrow(/tampering detected/);
   });
+
+  it('detects purpose changes after approval because purpose is part of the digest', async () => {
+    const { capsule } = await CapsuleBuilder.createDraftCapsule(
+      'Synthesize privacy rules',
+      [{ memory: mockMemory, reason: 'Test reason' }]
+    );
+    const approved = await CapsuleGuard.approveCapsule(
+      capsule,
+      capsule.selectedExcerpts,
+      capsule.selectedMemoryIds
+    );
+
+    await expect(
+      CapsuleGuard.assertCanTransmit(
+        { ...approved, purpose: 'A different, unapproved purpose' },
+        approved.selectedExcerpts,
+        approved.selectedMemoryIds
+      )
+    ).rejects.toThrow(/tampering detected/);
+  });
 });

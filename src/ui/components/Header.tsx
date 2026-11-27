@@ -22,6 +22,8 @@ interface HeaderProps {
   onLock: () => void;
   capabilities: DeviceCapabilities | null;
   isOnline: boolean;
+  onOpenPreflight: () => void;
+  onOpenCommandPalette: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -31,6 +33,8 @@ export const Header: React.FC<HeaderProps> = ({
   onLock,
   capabilities,
   isOnline,
+  onOpenPreflight,
+  onOpenCommandPalette,
 }) => {
   const tabs = [
     { id: 'capture', label: 'Capture & Memories', icon: BookOpen },
@@ -68,6 +72,21 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* System & Hardware Readiness Badges */}
           <div className="hidden md:flex items-center space-x-3">
+            {/* Command Palette Quick Trigger */}
+            {isUnlocked && (
+              <button
+                onClick={onOpenCommandPalette}
+                className="flex items-center space-x-2 px-3 py-1.5 rounded-lg text-xs font-mono bg-midnight-850 hover:bg-midnight-800 border border-midnight-700 text-slate-400 hover:text-slate-200 transition-colors"
+                title="Open Command Palette (Ctrl+K or Cmd+K)"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Search / Commands</span>
+                <kbd className="text-[10px] bg-midnight-950 px-1.5 py-0.5 rounded border border-midnight-700 text-slate-500">
+                  Ctrl+K
+                </kbd>
+              </button>
+            )}
+
             {/* Online / Offline Status */}
             <div
               className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-mono border ${
@@ -82,13 +101,14 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
 
             {/* Prompt API / Gemini Nano Status */}
-            <div
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-mono border ${
+            <button
+              onClick={onOpenPreflight}
+              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-mono border hover:ring-1 hover:ring-vault-electric transition-all ${
                 capabilities?.promptApiAvailable
                   ? 'bg-midnight-850 border-vault-electric/40 text-vault-electricLight'
-                  : 'bg-midnight-850 border-midnight-700 text-slate-400'
+                  : 'bg-midnight-850 border-midnight-700 text-slate-400 hover:text-slate-200'
               }`}
-              title={capabilities?.details || 'Probing capabilities...'}
+              title="Click to run Section 15 Model Preflight Utility"
             >
               <Cpu className="w-3.5 h-3.5" />
               <span>
@@ -96,7 +116,8 @@ export const Header: React.FC<HeaderProps> = ({
                   ? `Nano: ${capabilities.modelAvailability}`
                   : 'On-Device Hybrid'}
               </span>
-            </div>
+              <span className="text-[10px] text-vault-electricLight underline ml-1">Preflight</span>
+            </button>
 
             {/* Lock Button */}
             {isUnlocked && (

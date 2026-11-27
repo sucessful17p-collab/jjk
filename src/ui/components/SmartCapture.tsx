@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Sparkles,
   Tag,
@@ -26,6 +26,12 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
   const [isProcessingAI, setIsProcessingAI] = useState(false);
   const [aiMessage, setAiMessage] = useState<string | null>(null);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const relatedMemories = useMemo(() => {
+    const query = `${title} ${content}`.trim();
+    if (query.length < 28) return [];
+    return searchIndex.search(query, 3)
+      .filter(result => result.matchedTerms.length > 0 && result.score >= 0.5);
+  }, [title, content]);
 
   const handleAddTag = () => {
     const clean = tagInput.trim().toLowerCase().replace(/[^\w-]/g, '');
@@ -140,6 +146,30 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
             required
           />
         </div>
+
+        {relatedMemories.length > 0 && (
+          <section aria-label="Related memories" className="rounded-xl border border-vault-electric/20 bg-vault-electric/5 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-semibold text-slate-200">Earlier thoughts that may connect</h4>
+                <p className="text-[11px] text-slate-500">Matched locally from your unlocked vault. Nothing is sent.</p>
+              </div>
+              <span className="text-[10px] font-mono text-vault-electricLight">{relatedMemories.length} found</span>
+            </div>
+            <div className="space-y-1.5">
+              {relatedMemories.map(({ memory, matchedTerms, excerpt }) => (
+                <article
+                  key={memory.id}
+                  className="w-full rounded-lg bg-midnight-950/70 px-3 py-2 text-left"
+                >
+                  <span className="block text-xs font-medium text-vault-electricLight">{memory.title}</span>
+                  <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-400">{excerpt}</span>
+                  <span className="mt-1 block text-[10px] font-mono text-slate-600">Matched: {matchedTerms.join(', ')}</span>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Tags input & chips */}
         <div className="flex flex-wrap items-center gap-1.5 pt-1">

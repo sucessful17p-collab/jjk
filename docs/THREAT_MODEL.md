@@ -28,7 +28,7 @@
 
 ### Threat 3: Unapproved Cloud Data Transmission (Silent Exfiltration)
 - **Vector:** An AI system or third-party logic silently passes all notes or contextual data to a cloud API behind the user's back.
-- **Mitigation:** Strict Private Context Capsule protocol. Cloud calls require an explicit, unskippable modal review. The outgoing payload is canonically serialized and its SHA-256 digest is locked upon approval. The network layer asserts the exact hash before transmission.
+- **Mitigation:** Private Context Capsule protocol. Cloud calls require explicit user approval of the purpose and excerpts. The outgoing request is rebuilt only from the capsule purpose and selected excerpts, which are covered by its SHA-256 digest; the provider rechecks that digest immediately before transmission.
 
 ### Threat 4: Data Tampering & Ciphertext Bit-Flipping
 - **Vector:** Modifying encrypted blobs in IndexedDB to corrupt or forge decrypted records.
@@ -48,6 +48,7 @@ The following threat boundaries are documented honestly per Section 06:
 2. **Malicious Browser Extensions:** Browser extensions with elevated permissions (`<all_urls>`, debugger, or DOM access) could observe rendered DOM content while the vault is actively unlocked. Users are instructed to use a dedicated Chrome profile without untrusted extensions.
 3. **Process Memory Forensics:** JavaScript garbage collection does not provide deterministic memory zeroization for primitive strings. While `CryptoKey` handles avoid exposing raw key bytes, transient strings may persist until garbage-collected by V8.
 4. **Cloud Provider Retention:** Once the user explicitly approves and sends a Context Capsule to Firebase / cloud Gemini, that specific approved payload is governed by the cloud provider's API policies. Revoking future consent cannot recall previously transmitted bytes.
+5. **Firebase Setup:** Cloud inference requires a configured Firebase web app and valid App Check attestation. MindVault does not use a fabricated token or return a simulated response as cloud execution. This repository does not currently implement Firebase Authentication or cloud synchronization.
 
 ---
 

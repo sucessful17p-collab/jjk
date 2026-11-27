@@ -72,7 +72,7 @@ describe('Hybrid AI Router State Machine', () => {
     expect(resDraft.error).toContain('not been approved');
   });
 
-  it('executes cloud synthesis when Context Capsule is explicitly approved', async () => {
+  it('refuses to simulate cloud synthesis when Firebase is not configured', async () => {
     const { capsule } = await CapsuleBuilder.createDraftCapsule('Topic', [
       { memory: mockMemory, reason: 'test' }
     ]);
@@ -89,12 +89,12 @@ describe('Hybrid AI Router State Machine', () => {
       contextCapsule: approvedCapsule,
     });
 
-    expect(res.success).toBe(true);
-    expect(res.source).toBe('SDK_REPORTED_IN_CLOUD');
-    expect(res.data?.synthesis).toBeDefined();
+    expect(res.success).toBe(false);
+    expect(res.source).toBe('FAILED');
+    expect(res.error).toContain('Firebase AI Logic is not configured');
 
     // Verify audit record was created
     const recentLogs = await AuditLogger.getRecentEvents(5);
-    expect(recentLogs.some(l => l.taskType === 'SYNTHESIZE_MEMORIES')).toBe(true);
+    expect(recentLogs.some(l => l.taskType === 'SYNTHESIZE_MEMORIES' && l.status === 'FAILED')).toBe(true);
   });
 });

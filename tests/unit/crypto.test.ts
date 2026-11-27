@@ -108,4 +108,40 @@ describe('Cryptographic Engine & Vault Invariants', () => {
     // Attempting to decrypt should throw
     await expect(vaultMgr.decryptMemory(encrypted)).rejects.toThrow(/Vault is locked/);
   });
+
+  it('exports and verifies full encrypted vault backup with SHA-256 integrity digest', async () => {
+    const recoveryPhrase = generateRecoveryPhrase();
+    const meta = await vaultMgr.initializeVault('CorrectMasterPassword123!', recoveryPhrase);
+
+    // @ts-ignore
+    const { db } = await import('../../src/db/database');
+    await db.vaultMeta.put(meta);
+
+    const testMem: Memory = {
+      id: 'mem_backup_test',
+      title: 'Backup Topic',
+      content: 'Important persistence information',
+      tags: ['backup'],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      isArchived: false,
+      version: 1,
+    };
+
+    const enc = await vaultMgr.encryptMemory(testMem);
+    await db.encryptedMemories.put(enc);
+
+    const backup = await vaultMgr.exportFullEncryptedBackup();
+    expect(backup.formatVersion).toBe(4);
+    expect(backup.records.length).toBeGreaterThanOrEqual(1);
+    expect(backup.backupDigest).toBeDefined();
+    expect(backup.backupDigest.length).toBe(64);
+
+    // Corrupting backup digest should fail import
+    const corruptBackup = { ...backup, backupDigest: 'corrupted_invalid_digest_hex_00000000000000000000000000000000000000' };
+    await expect(vaultMgr.importFullEncryptedBackup(corruptBackup)).rejects.toThrow(/integrity verification failed/);
+
+    // Valid import should succeed
+    await expect(vaultMgr.importFullEncryptedBackup(backup)).resolves.toBeUndefined();
+  });
 });

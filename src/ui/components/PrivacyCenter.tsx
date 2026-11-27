@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Shield,
   KeyRound,
@@ -7,6 +7,7 @@ import {
   History,
   Trash2,
   Download,
+  Upload,
   AlertCircle,
   CheckCircle2,
   FileCode,
@@ -14,21 +15,29 @@ import {
 } from 'lucide-react';
 import { AuditLogger } from '../../audit/auditLogger';
 import { CapabilityResolver, type DeviceCapabilities } from '../../ai/capabilityResolver';
+import { vault, type FullEncryptedBackup } from '../../crypto/vault';
+import { isCloudConfigured, isFirebaseConfigured } from '../../config/firebaseStatus';
 import type { AuditEvent, VaultMetadata, Memory } from '../../types';
 
 interface PrivacyCenterProps {
   metadata: VaultMetadata | null;
   capabilities: DeviceCapabilities | null;
   memories: Memory[];
+  onOpenPreflight?: () => void;
+  onReloadMemories?: () => Promise<void>;
 }
 
 export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
   metadata,
   capabilities,
   memories,
+  onOpenPreflight,
+  onReloadMemories,
 }) => {
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     loadAuditEvents();
@@ -46,32 +55,46 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
     }
   };
 
-  const handleExportEncryptedBackup = () => {
-    const backupData = {
-      exportTimestamp: Date.now(),
-      version: 4,
-      noteCount: memories.length,
-      noteMetadata: memories.map(m => ({
-        id: m.id,
-        version: m.version,
-        createdAt: m.createdAt,
-        updatedAt: m.updatedAt,
-        tags: m.tags,
-      })),
-    };
+  const handleExportFullEncryptedVault = async () => {
+    try {
+      const backup = await vault.exportFullEncryptedBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mindvault_full_backup_${Date.now()}.mvault.json`;
+      a.click();
+      URL.revokeObjectURL(url);
 
-    const blob = new Blob([JSON.stringify(backupData, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `mindvault_metadata_backup_${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+      setExportMessage(`Exported ${backup.records.length} encrypted records with SHA-256 digest.`);
+      setTimeout(() => setExportMessage(null), 4000);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Export failed');
+      setTimeout(() => setErrorMessage(null), 4000);
+    }
+  };
 
-    setExportMessage('Exported encrypted vault metadata package.');
-    setTimeout(() => setExportMessage(null), 3000);
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const backup: FullEncryptedBackup = JSON.parse(text);
+
+      await vault.importFullEncryptedBackup(backup);
+      await onReloadMemories?.();
+
+      setExportMessage(`Successfully restored vault with ${backup.records.length} records!`);
+      setTimeout(() => setExportMessage(null), 4000);
+    } catch (err: any) {
+      setErrorMessage(`Import error: ${err.message}`);
+      setTimeout(() => setErrorMessage(null), 5000);
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   return (
@@ -110,9 +133,20 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
 
       {/* Hardware & On-Device AI Capability Card */}
       <div className="bg-midnight-900 border border-midnight-800 rounded-2xl p-5 shadow-xl">
-        <div className="flex items-center space-x-2 mb-3">
-          <Cpu className="w-4 h-4 text-vault-electricLight" />
-          <h3 className="text-sm font-semibold text-white">Device Capability Inspection</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center space-x-2">
+            <Cpu className="w-4 h-4 text-vault-electricLight" />
+            <h3 className="text-sm font-semibold text-white">Device Capability Inspection</h3>
+          </div>
+          {onOpenPreflight && (
+            <button
+              onClick={onOpenPreflight}
+              className="px-3 py-1.5 rounded-lg text-xs font-mono font-medium text-vault-electricLight hover:text-white bg-midnight-950 hover:bg-midnight-800 border border-midnight-700 flex items-center space-x-1.5 transition-colors"
+            >
+              <Cpu className="w-3.5 h-3.5" />
+              <span>Run Live Model Preflight (Section 15)</span>
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
@@ -140,8 +174,10 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
 
           <div className="p-3 rounded-xl bg-midnight-950 border border-midnight-800">
             <span className="text-[10px] font-mono text-slate-500 uppercase">Firebase SDK Baseline</span>
-            <div className="font-semibold text-vault-electricLight mt-0.5">13.4.0 Baseline (11.4.0 active)</div>
-            <div className="text-[11px] text-slate-400">App Check Attested</div>
+            <div className="font-semibold text-vault-electricLight mt-0.5">12.5.0 active · AI Logic supported</div>
+            <div className="text-[11px] text-slate-400">
+              Firebase: {isFirebaseConfigured() ? 'configured' : 'not configured'} · App Check: {isCloudConfigured() ? 'site key configured; attestation not verified' : 'not configured'}
+            </div>
           </div>
         </div>
       </div>
@@ -159,13 +195,29 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,.mvault"
+              onChange={handleImportFile}
+              className="hidden"
+            />
             <button
-              onClick={handleExportEncryptedBackup}
+              onClick={() => fileInputRef.current?.click()}
               className="px-3 py-1.5 rounded-lg text-xs font-medium bg-midnight-800 hover:bg-midnight-700 text-slate-200 flex items-center space-x-1 border border-midnight-700"
+              title="Import and restore an encrypted vault backup"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Backup Metadata</span>
+              <Upload className="w-3.5 h-3.5 text-vault-electricLight" />
+              <span>Import Encrypted Vault</span>
+            </button>
+            <button
+              onClick={handleExportFullEncryptedVault}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-midnight-800 hover:bg-midnight-700 text-slate-200 flex items-center space-x-1 border border-midnight-700"
+              title="Export complete encrypted database"
+            >
+              <Download className="w-3.5 h-3.5 text-vault-violetLight" />
+              <span>Export Full Vault (.mvault)</span>
             </button>
             <button
               onClick={handleClearAudit}
@@ -181,6 +233,13 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
           <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center space-x-2">
             <CheckCircle2 className="w-4 h-4" />
             <span>{exportMessage}</span>
+          </div>
+        )}
+
+        {errorMessage && (
+          <div className="p-2.5 rounded-xl bg-vault-rose/10 border border-vault-rose/30 text-vault-rose text-xs flex items-center space-x-2">
+            <AlertCircle className="w-4 h-4" />
+            <span>{errorMessage}</span>
           </div>
         )}
 

@@ -1,6 +1,17 @@
 import { deriveKeyEncryptionKey, DEFAULT_ARGON2_PARAMS } from './kdf';
 import { sha256 } from './hashing';
-import type { VaultMetadata, EncryptedRecord, Memory } from '../types';
+import { db } from '../db/database';
+import type { VaultMetadata, EncryptedRecord, Memory, MemoryRelationship } from '../types';
+
+export interface FullEncryptedBackup {
+  formatVersion: 4;
+  vaultId: string;
+  exportedAt: number;
+  vaultMeta: VaultMetadata;
+  records: EncryptedRecord[];
+  relationships: MemoryRelationship[];
+  backupDigest: string; // SHA-256 of canonical records
+}
 
 export class VaultManager {
   private activeDek: CryptoKey | null = null;
@@ -230,6 +241,56 @@ export class VaultManager {
     const plaintext = new TextDecoder().decode(decryptedBuffer);
     this.resetIdleTimer();
     return JSON.parse(plaintext) as Memory;
+  }
+
+  /**
+   * Generates a complete authenticated, encrypted backup package.
+   * All records remain encrypted at rest with the user's master key.
+   */
+  public async exportFullEncryptedBackup(): Promise<FullEncryptedBackup> {
+    const meta = await db.vaultMeta.get('vault-primary');
+    if (!meta) {
+      throw new Error('No vault metadata found to export.');
+    }
+
+    const records = await db.encryptedMemories.toArray();
+    const relationships = await db.relationships.toArray();
+
+    const recordData = JSON.stringify(records) + JSON.stringify(relationships);
+    const backupDigest = await sha256(recordData);
+
+    return {
+      formatVersion: 4,
+      vaultId: meta.id,
+      exportedAt: Date.now(),
+      vaultMeta: meta,
+      records,
+      relationships,
+      backupDigest,
+    };
+  }
+
+  /**
+   * Imports an encrypted backup package, validating format version and integrity digest.
+   */
+  public async importFullEncryptedBackup(backup: FullEncryptedBackup): Promise<void> {
+    if (backup.formatVersion !== 4) {
+      throw new Error(`Unsupported backup format version: ${backup.formatVersion}`);
+    }
+
+    const recordData = JSON.stringify(backup.records) + JSON.stringify(backup.relationships);
+    const computedDigest = await sha256(recordData);
+    if (computedDigest !== backup.backupDigest) {
+      throw new Error('Backup integrity verification failed: Digest mismatch.');
+    }
+
+    await db.transaction('rw', db.vaultMeta, db.encryptedMemories, db.relationships, async () => {
+      await db.vaultMeta.put(backup.vaultMeta);
+      await db.encryptedMemories.clear();
+      await db.relationships.clear();
+      await db.encryptedMemories.bulkPut(backup.records);
+      await db.relationships.bulkPut(backup.relationships);
+    });
   }
 }
 

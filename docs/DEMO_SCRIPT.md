@@ -18,15 +18,18 @@
 1. Navigate to the **Demo Suite** tab.
 2. Click **Reset & Seed StudyFlow (10 Memories)**.
 3. Observe progress indicators as 10 memories and verified relationships are envelope-encrypted with AES-256-GCM and indexed into memory.
+4. Return to **Smart Capture** and begin a thought related to one seeded memory. Inspect the local related-thought matches, snippets, and matched terms before saving.
 
 ---
 
 ## Step 3: Verifiable Memory Receipts (Provenance vs Truth)
 1. Navigate to the **Receipts & Recall** tab.
-2. Enter the prompt:  
+2. Click **Run Live Retrieval Benchmark (6 Tests)** to execute the verified benchmark scorecard directly in the browser:
+   - Observe $100\%$ Precision@3, $100\%$ Recall@3, and $1.00$ MRR.
+3. Enter the prompt:
    `What is the key management design for envelope encryption?`
-3. Click **Recall & Verify**.
-4. Observe:
+4. Click **Recall & Verify**.
+5. Observe:
    - Structured claim with green **VERBATIM QUOTE** badge.
    - Click the evidence card to open the **Exact Substring Verification Inspector**.
    - Inspect the character offsets: `[23, 109]` and verified `SHA-256` quote hash.
@@ -51,7 +54,7 @@
 6. Check **Simulate Post-Approval Payload Modification**.
 7. Click **Transmit Approved Capsule to Cloud AI**.
 8. Observe the security exception: `CapsuleGuard` halts execution immediately because the transmitting payload hash does not match the approved digest.
-9. Uncheck the tamper simulation and execute successfully via Firebase AI Logic.
+9. Uncheck the tamper simulation and execute via Firebase AI Logic. This final call requires a configured Firebase web app, reCAPTCHA Enterprise App Check, and Firebase AI Logic enabled for the project. Without those settings, MindVault fails closed with a setup error; it does not show a simulated cloud response.
 
 ---
 
