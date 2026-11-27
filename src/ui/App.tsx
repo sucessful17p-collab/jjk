@@ -7,6 +7,7 @@ import { CapabilityResolver, type DeviceCapabilities } from '../ai/capabilityRes
 import { Header } from './components/Header';
 import { VaultUnlock } from './components/VaultUnlock';
 import { SmartCapture } from './components/SmartCapture';
+import { DailyMemorySpotlight } from './components/DailyMemorySpotlight';
 import { MemoryList } from './components/MemoryList';
 import { ReceiptViewer } from './components/ReceiptViewer';
 import { CapsuleModal } from './components/CapsuleModal';
@@ -180,6 +181,7 @@ export const App: React.FC = () => {
           <div>
             {activeTab === 'capture' && (
               <div className="space-y-6">
+                <DailyMemorySpotlight memories={memories} onExplore={handleSelectForTrail} />
                 <SmartCapture onMemoryCreated={handleMemoryCreated} />
                 <MemoryList
                   memories={memories}

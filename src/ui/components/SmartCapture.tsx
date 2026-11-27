@@ -113,7 +113,7 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
   };
 
   return (
-    <div className="bg-midnight-900 border border-midnight-800 rounded-2xl p-5 shadow-xl">
+      <div className="capture-panel bg-midnight-900 border border-midnight-800 rounded-2xl p-5 shadow-xl">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center space-x-2">
           <FileText className="w-4 h-4 text-vault-violetLight" />
@@ -208,7 +208,7 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
 
         {/* Notification banners */}
         {saveSuccessMsg && (
-          <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center space-x-2">
+          <div role="status" aria-live="polite" className="save-confirmation p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center space-x-2">
             <CheckCircle className="w-4 h-4 shrink-0" />
             <span>{saveSuccessMsg}</span>
           </div>
