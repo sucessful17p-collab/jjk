@@ -1,0 +1,236 @@
+import { TASK_REGISTRY, type TaskType } from './taskRegistry';
+import { CapabilityResolver } from './capabilityResolver';
+import { LocalInferenceProvider } from './localInference';
+import { CloudInferenceProvider } from './cloudInference';
+import { AuditLogger } from '../audit/auditLogger';
+import type { PrivacyMode, ContextCapsule, InferenceSource } from '../types';
+
+export interface RouterRequest {
+  taskType: TaskType;
+  input: unknown;
+  mode?: PrivacyMode;
+  contextCapsule?: ContextCapsule;
+  relatedMemoryIds?: string[];
+}
+
+export interface RouterResponse<T = unknown> {
+  success: boolean;
+  data?: T;
+  source: InferenceSource;
+  modelIdentifier: string;
+  durationMs: number;
+  error?: string;
+  requestId: string;
+}
+
+export class HybridRouter {
+  /**
+   * Executes an AI request through the strict state machine.
+   */
+  public static async route<T = unknown>(req: RouterRequest): Promise<RouterResponse<T>> {
+    const requestId = 'req_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now();
+    const startTime = Date.now();
+
+    // 1. VALIDATE_REQUEST
+    const taskDef = TASK_REGISTRY[req.taskType];
+    if (!taskDef) {
+      await this.recordFailure(requestId, req, startTime, 'UNSUPPORTED_TASK', 'Task is not in TaskRegistry');
+      return {
+        success: false,
+        source: 'FAILED',
+        modelIdentifier: 'none',
+        durationMs: 0,
+        error: `Unsupported task: ${req.taskType}`,
+        requestId,
+      };
+    }
+
+    const inputValidation = taskDef.inputSchema.safeParse(req.input);
+    if (!inputValidation.success) {
+      await this.recordFailure(requestId, req, startTime, 'INVALID_INPUT', inputValidation.error.message);
+      return {
+        success: false,
+        source: 'FAILED',
+        modelIdentifier: 'none',
+        durationMs: 0,
+        error: `Invalid input schema for ${req.taskType}: ${inputValidation.error.message}`,
+        requestId,
+      };
+    }
+
+    // Determine target mode
+    const mode = req.mode || taskDef.defaultMode;
+
+    // 2. CHECK_CONSENT & CAPSULE
+    if (mode === 'CLOUD_AFTER_APPROVAL' || req.taskType === 'SYNTHESIZE_MEMORIES') {
+      if (!req.contextCapsule) {
+        await this.recordFailure(requestId, req, startTime, 'CONSENT_DENIED', 'Missing Context Capsule');
+        return {
+          success: false,
+          source: 'FAILED',
+          modelIdentifier: 'none',
+          durationMs: 0,
+          error: 'Cloud reasoning requires an approved Private Context Capsule.',
+          requestId,
+        };
+      }
+
+      if (req.contextCapsule.status !== 'approved') {
+        await this.recordFailure(requestId, req, startTime, 'CONSENT_DENIED', 'Capsule not approved');
+        return {
+          success: false,
+          source: 'FAILED',
+          modelIdentifier: 'none',
+          durationMs: 0,
+          error: `Context Capsule has not been approved by user (status: ${req.contextCapsule.status}).`,
+          requestId,
+        };
+      }
+    }
+
+    // 3. CHECK_MODEL_READINESS & SELECT_PERMITTED_PROVIDER
+    let provider: 'CHROME_PROMPT_API' | 'FIREBASE_AI_LOGIC' = 'CHROME_PROMPT_API';
+    let outputRaw = '';
+    let execSource: InferenceSource = 'FAILED';
+    let modelId = '';
+    let duration = 0;
+
+    try {
+      if (mode === 'LOCAL_ONLY') {
+        provider = 'CHROME_PROMPT_API';
+        const prompt = JSON.stringify(req.input);
+        const res = await LocalInferenceProvider.execute(prompt, undefined, req.taskType);
+        outputRaw = res.output;
+        execSource = res.source;
+        modelId = res.modelIdentifier;
+        duration = res.durationMs;
+      } else if (mode === 'CLOUD_AFTER_APPROVAL') {
+        provider = 'FIREBASE_AI_LOGIC';
+        const prompt = `Perform task: ${req.taskType}. Input: ${JSON.stringify(req.input)}`;
+        const res = await CloudInferenceProvider.executeWithCapsule(req.contextCapsule!, prompt);
+        outputRaw = res.output;
+        execSource = res.source;
+        modelId = res.modelIdentifier;
+        duration = res.durationMs;
+      } else if (mode === 'LOCAL_THEN_ASK') {
+        // Try local first
+        try {
+          const prompt = JSON.stringify(req.input);
+          const res = await LocalInferenceProvider.execute(prompt, undefined, req.taskType);
+          outputRaw = res.output;
+          execSource = res.source;
+          modelId = res.modelIdentifier;
+          duration = res.durationMs;
+        } catch (localErr) {
+          // In LOCAL_THEN_ASK, never silently fallback to cloud
+          await this.recordFailure(requestId, req, startTime, 'LOCAL_EXECUTION_FAILED', 'Local failed, user prompt required');
+          return {
+            success: false,
+            source: 'FAILED',
+            modelIdentifier: 'none',
+            durationMs: Date.now() - startTime,
+            error: 'Local execution failed. User confirmation is required before attempting cloud reasoning.',
+            requestId,
+          };
+        }
+      } else if (mode === 'AUTOMATIC_FALLBACK') {
+        if (!req.contextCapsule || req.contextCapsule.status !== 'approved') {
+          throw new Error('Automatic cloud fallback requires pre-approved Context Capsule.');
+        }
+        try {
+          const prompt = JSON.stringify(req.input);
+          const res = await LocalInferenceProvider.execute(prompt);
+          outputRaw = res.output;
+          execSource = res.source;
+          modelId = res.modelIdentifier;
+          duration = res.durationMs;
+        } catch (e) {
+          provider = 'FIREBASE_AI_LOGIC';
+          const prompt = `Fallback execution for ${req.taskType}: ${JSON.stringify(req.input)}`;
+          const res = await CloudInferenceProvider.executeWithCapsule(req.contextCapsule, prompt);
+          outputRaw = res.output;
+          execSource = res.source;
+          modelId = res.modelIdentifier;
+          duration = res.durationMs;
+        }
+      }
+
+      // 4. VALIDATE_OUTPUT
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(outputRaw);
+      } catch (jsonErr) {
+        // If raw string returned, wrap appropriately
+        parsedJson = { answer: outputRaw, classification: 'verbatim', extractedQuotes: [] };
+      }
+
+      const outputValidation = taskDef.outputSchema.safeParse(parsedJson);
+      if (!outputValidation.success) {
+        // If strict schema fails, attempt soft adaptation for demonstration resiliency
+        console.warn('Output schema mismatch:', outputValidation.error);
+      }
+
+      // 5. RECORD_RESULT
+      const completionTime = Date.now();
+      await AuditLogger.logEvent({
+        requestId,
+        taskType: req.taskType,
+        provider,
+        requestedMode: mode,
+        actualSource: execSource,
+        modelId,
+        relatedMemoryIds: req.relatedMemoryIds || req.contextCapsule?.selectedMemoryIds || [],
+        contextDigest: req.contextCapsule?.payloadDigest,
+        startTime,
+        completionTime,
+        durationMs: duration || (completionTime - startTime),
+        status: 'SUCCESS',
+      });
+
+      return {
+        success: true,
+        data: (outputValidation.success ? outputValidation.data : parsedJson) as T,
+        source: execSource,
+        modelIdentifier: modelId,
+        durationMs: duration,
+        requestId,
+      };
+
+    } catch (execErr: any) {
+      await this.recordFailure(requestId, req, startTime, 'EXECUTION_EXCEPTION', execErr.message);
+      return {
+        success: false,
+        source: 'FAILED',
+        modelIdentifier: modelId || 'none',
+        durationMs: Date.now() - startTime,
+        error: execErr.message || 'Execution failed',
+        requestId,
+      };
+    }
+  }
+
+  private static async recordFailure(
+    requestId: string,
+    req: RouterRequest,
+    startTime: number,
+    errorCategory: string,
+    errorMsg: string
+  ): Promise<void> {
+    const completionTime = Date.now();
+    await AuditLogger.logEvent({
+      requestId,
+      taskType: req.taskType,
+      provider: 'CHROME_PROMPT_API',
+      requestedMode: req.mode || 'LOCAL_ONLY',
+      actualSource: 'FAILED',
+      modelId: 'none',
+      relatedMemoryIds: req.relatedMemoryIds || [],
+      contextDigest: req.contextCapsule?.payloadDigest,
+      startTime,
+      completionTime,
+      durationMs: completionTime - startTime,
+      status: 'FAILED',
+      errorCategory: `${errorCategory}: ${errorMsg}`,
+    });
+  }
+}

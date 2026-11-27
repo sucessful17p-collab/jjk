@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "encryptedRecords",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "updatedAt", "order": "DESCENDING" },
+        { "fieldPath": "isArchived", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

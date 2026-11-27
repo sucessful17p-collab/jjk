@@ -1,0 +1,60 @@
+{
+  "benchmarkVersion": "1.0.0",
+  "dataset": "STUDYFLOW",
+  "testCases": [
+    {
+      "id": "tc_01_direct_match",
+      "type": "direct-match",
+      "query": "What is the key management design for envelope encryption?",
+      "expectedMemoryIds": ["studyflow_06_envelope_enc"],
+      "expectedExcerpts": ["AES-256-GCM symmetric data encryption key (DEK) wrapped via KEK derived with Argon2id"],
+      "expectedClassification": "verbatim"
+    },
+    {
+      "id": "tc_02_paraphrased",
+      "type": "paraphrased",
+      "query": "How fast does on-device tokenization run on Chrome?",
+      "expectedMemoryIds": ["studyflow_03_tech_eval"],
+      "expectedExcerpts": ["Chrome Prompt API with Gemini Nano delivers 85ms tokenization"],
+      "expectedClassification": "source_linked_interpretation"
+    },
+    {
+      "id": "tc_03_multi_note",
+      "type": "multi-note",
+      "query": "How does StudyFlow protect student privacy from cloud exposure?",
+      "expectedMemoryIds": ["studyflow_02_privacy_req", "studyflow_05_capsule_design"],
+      "expectedExcerpts": [
+        "All student study notes and flashcards must remain strictly encrypted on the local device",
+        "student can prune sensitive sentences before generating a SHA-256 transmission hash"
+      ],
+      "expectedClassification": "source_linked_interpretation"
+    },
+    {
+      "id": "tc_04_contradiction",
+      "type": "contradictory",
+      "query": "Do we automatically upload all study notes to public cloud Firebase storage?",
+      "expectedMemoryIds": ["studyflow_02_privacy_req", "studyflow_07_contradiction_record"],
+      "expectedExcerpts": [
+        "No raw note contents may ever be sent to third-party language models without explicit context capsule",
+        "Automatically sync all study notes to public cloud Firebase storage"
+      ],
+      "expectedClassification": "conflicting"
+    },
+    {
+      "id": "tc_05_insufficient",
+      "type": "insufficient_evidence",
+      "query": "What is the quarterly subscription price of StudyFlow Pro in euros?",
+      "expectedMemoryIds": [],
+      "expectedExcerpts": [],
+      "expectedClassification": "insufficient"
+    },
+    {
+      "id": "tc_06_unrelated_negative",
+      "type": "unrelated_negative",
+      "query": "How do you repair an electric scooter hydraulic brake caliper?",
+      "expectedMemoryIds": [],
+      "expectedExcerpts": [],
+      "expectedClassification": "insufficient"
+    }
+  ]
+}
