@@ -90,6 +90,117 @@
     radial-gradient(ellipse at 92% 18%, color-mix(in srgb, var(--mindvault-blue) 7%, transparent), transparent 34%);
 }
 
+.vault-auth-grid {
+  background-image: linear-gradient(rgb(var(--mv-midnight-700) / 0.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--mv-midnight-700) / 0.12) 1px, transparent 1px);
+  background-size: 42px 42px;
+  mask-image: radial-gradient(ellipse at center, #000 8%, transparent 76%);
+  opacity: 0.55;
+}
+
+.vault-auth-orb {
+  position: absolute;
+  width: clamp(14rem, 34vw, 25rem);
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  filter: blur(68px);
+  opacity: 0.46;
+  will-change: transform;
+}
+
+.vault-auth-orb-one {
+  left: calc(50% - 24rem);
+  top: 8%;
+  background: radial-gradient(circle, color-mix(in srgb, rgb(var(--mv-vault-violet)) 24%, transparent), transparent 70%);
+  animation: auth-orb-drift-one 21s ease-in-out infinite alternate;
+}
+
+.vault-auth-orb-two {
+  right: calc(50% - 24rem);
+  bottom: 3%;
+  background: radial-gradient(circle, color-mix(in srgb, rgb(var(--mv-vault-electric)) 24%, transparent), transparent 70%);
+  animation: auth-orb-drift-two 25s ease-in-out infinite alternate;
+}
+
+.vault-auth-card {
+  animation: auth-card-arrive 720ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+  box-shadow: 0 28px 90px rgb(var(--mv-midnight-950) / 0.18), 0 4px 22px color-mix(in srgb, rgb(var(--mv-vault-violet)) 10%, transparent);
+}
+
+.vault-emblem-wrap {
+  position: relative;
+  width: 5.25rem;
+  height: 5.25rem;
+  display: grid;
+  place-items: center;
+}
+
+.vault-emblem-orbit {
+  position: absolute;
+  inset: 3px;
+  border: 1px solid color-mix(in srgb, rgb(var(--mv-vault-violet)) 28%, transparent);
+  border-radius: 9999px;
+  animation: vault-orbit 16s linear infinite;
+}
+
+.vault-emblem-orbit::before {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  left: 50%;
+  top: -3px;
+  border-radius: 9999px;
+  background: rgb(var(--mv-vault-violet));
+  box-shadow: 0 0 12px color-mix(in srgb, rgb(var(--mv-vault-violet)) 65%, transparent);
+}
+
+.vault-emblem-orbit-two {
+  inset: -4px;
+  border-style: dashed;
+  border-color: color-mix(in srgb, rgb(var(--mv-vault-electric)) 22%, transparent);
+  animation-duration: 24s;
+  animation-direction: reverse;
+}
+
+.vault-emblem-orbit-two::before {
+  width: 4px;
+  height: 4px;
+  top: 12%;
+  left: auto;
+  right: 8%;
+  background: rgb(var(--mv-vault-electric));
+}
+
+.vault-emblem-core {
+  z-index: 1;
+  box-shadow: 0 8px 28px color-mix(in srgb, rgb(var(--mv-vault-violet)) 14%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+.vault-lock-icon { animation: vault-lock-breathe 4s ease-in-out infinite; }
+
+@keyframes auth-card-arrive {
+  from { opacity: 0; transform: translateY(18px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes auth-orb-drift-one {
+  from { transform: translate3d(-10px, -8px, 0) scale(0.94); }
+  to { transform: translate3d(38px, 30px, 0) scale(1.12); }
+}
+
+@keyframes auth-orb-drift-two {
+  from { transform: translate3d(16px, 8px, 0) scale(1.08); }
+  to { transform: translate3d(-34px, -26px, 0) scale(0.92); }
+}
+
+@keyframes vault-orbit { to { transform: rotate(360deg); } }
+
+@keyframes vault-lock-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
 :root[data-theme="light"] .text-white {
   color: #17232C !important;
 }

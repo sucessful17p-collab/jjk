@@ -90,14 +90,24 @@ export const VaultUnlock: React.FC<VaultUnlockProps> = ({
   };
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-midnight-900 border border-midnight-800 rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+    <div className="vault-auth-stage relative isolate min-h-[80vh] flex items-center justify-center overflow-hidden p-4">
+      <div className="vault-auth-atmosphere pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
+        <div className="vault-auth-orb vault-auth-orb-one" />
+        <div className="vault-auth-orb vault-auth-orb-two" />
+        <div className="vault-auth-grid absolute inset-0" />
+      </div>
+
+      <div className="vault-auth-card max-w-md w-full bg-midnight-900 border border-midnight-800 rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
         {/* Ambient Top Glow */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-vault-violet via-vault-electric to-vault-violetLight" />
 
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-midnight-800 border border-midnight-700 flex items-center justify-center mb-4 text-vault-violetLight shadow-inner">
-            <Lock className="w-7 h-7" />
+          <div className="vault-emblem-wrap mb-4" aria-hidden="true">
+            <span className="vault-emblem-orbit vault-emblem-orbit-one" />
+            <span className="vault-emblem-orbit vault-emblem-orbit-two" />
+            <div className="vault-emblem-core w-14 h-14 rounded-2xl bg-midnight-800 border border-midnight-700 flex items-center justify-center text-vault-violetLight shadow-inner">
+              <Lock className="vault-lock-icon w-7 h-7" />
+            </div>
           </div>
           <h2 className="text-xl font-bold text-white tracking-tight">
             {isInitializing ? 'Initialize Encrypted Memory Vault' : 'Unlock Your Memory Vault'}
