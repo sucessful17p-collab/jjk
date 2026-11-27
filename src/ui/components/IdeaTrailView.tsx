@@ -57,6 +57,12 @@ export const IdeaTrailView: React.FC<IdeaTrailViewProps> = ({
 
     const width = canvas.width;
     const height = canvas.height;
+    const palette = getComputedStyle(document.documentElement);
+    const violet = palette.getPropertyValue('--mindvault-violet').trim() || '#7659D9';
+    const violetLight = palette.getPropertyValue('--mindvault-violet-light').trim() || '#BBAAFF';
+    const blue = palette.getPropertyValue('--mindvault-blue').trim() || '#286BCC';
+    const rose = palette.getPropertyValue('--mindvault-rose').trim() || '#F0788E';
+    const slate = palette.getPropertyValue('--mindvault-slate').trim() || '#A5B4C8';
     ctx.clearRect(0, 0, width, height);
 
     const centerX = width / 2;
@@ -92,15 +98,15 @@ export const IdeaTrailView: React.FC<IdeaTrailViewProps> = ({
       ctx.lineTo(p2.x, p2.y);
 
       if (target.isConflict) {
-        ctx.strokeStyle = '#F43F5E';
+        ctx.strokeStyle = rose;
         ctx.lineWidth = 2.5;
         ctx.setLineDash([6, 4]);
       } else if (target.relationship?.type === 'DERIVED_FROM') {
-        ctx.strokeStyle = '#A78BFA';
+        ctx.strokeStyle = violetLight;
         ctx.lineWidth = 2;
         ctx.setLineDash([]);
       } else {
-        ctx.strokeStyle = '#3B82F6';
+        ctx.strokeStyle = blue;
         ctx.lineWidth = 1.5;
         ctx.setLineDash([]);
       }
@@ -111,7 +117,7 @@ export const IdeaTrailView: React.FC<IdeaTrailViewProps> = ({
       const midX = (p1.x + p2.x) / 2;
       const midY = (p1.y + p2.y) / 2;
       ctx.font = '10px JetBrains Mono, monospace';
-      ctx.fillStyle = target.isConflict ? '#F43F5E' : '#94A3B8';
+      ctx.fillStyle = target.isConflict ? rose : slate;
       ctx.textAlign = 'center';
       ctx.fillText(target.relationship?.type || 'CONNECTED', midX, midY - 6);
     });
@@ -126,24 +132,24 @@ export const IdeaTrailView: React.FC<IdeaTrailViewProps> = ({
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, nodeRadius + 4, 0, 2 * Math.PI);
       ctx.fillStyle = isOrigin
-        ? 'rgba(139, 92, 246, 0.25)'
+        ? 'rgba(118, 89, 217, 0.25)'
         : isConflict
-        ? 'rgba(244, 63, 94, 0.25)'
-        : 'rgba(59, 130, 246, 0.15)';
+        ? 'rgba(240, 120, 142, 0.25)'
+        : 'rgba(40, 107, 204, 0.15)';
       ctx.fill();
 
       // Node Body
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, nodeRadius, 0, 2 * Math.PI);
-      ctx.fillStyle = isOrigin ? '#8B5CF6' : isConflict ? '#F43F5E' : '#1E293B';
-      ctx.strokeStyle = isOrigin ? '#C4B5FD' : isConflict ? '#FDA4AF' : '#475569';
+      ctx.fillStyle = isOrigin ? violet : isConflict ? rose : '#1B2940';
+      ctx.strokeStyle = isOrigin ? violetLight : isConflict ? '#FFC0CC' : '#536B92';
       ctx.lineWidth = 2;
       ctx.fill();
       ctx.stroke();
 
       // Label below node
       ctx.font = isOrigin ? 'bold 11px Inter, sans-serif' : '10px Inter, sans-serif';
-      ctx.fillStyle = '#F8FAFC';
+      ctx.fillStyle = '#F5F7FC';
       ctx.textAlign = 'center';
       const label = pos.node.memory.title.length > 20
         ? pos.node.memory.title.slice(0, 18) + '...'

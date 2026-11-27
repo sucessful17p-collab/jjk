@@ -138,7 +138,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-midnight-950 text-slate-100 flex flex-col font-sans">
+    <div className="vault-canvas min-h-screen bg-midnight-950 text-slate-100 flex flex-col font-sans">
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
