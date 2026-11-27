@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, KeyRound, ShieldAlert, CheckCircle2, Copy, Eye, EyeOff } from 'lucide-react';
+import { Lock, KeyRound, Shield, ShieldAlert, CheckCircle2, Copy, Eye, EyeOff } from 'lucide-react';
 import { generateRecoveryPhrase } from '../../crypto/recovery';
 import type { VaultMetadata } from '../../types';
 
@@ -95,9 +95,18 @@ export const VaultUnlock: React.FC<VaultUnlockProps> = ({
         <div className="vault-auth-orb vault-auth-orb-one" />
         <div className="vault-auth-orb vault-auth-orb-two" />
         <div className="vault-auth-grid absolute inset-0" />
+        <div className="vault-auth-dots absolute inset-0" />
+      </div>
+      <div className="vault-auth-brandline absolute left-6 top-6 sm:left-10 sm:top-8" aria-hidden="true">
+        <Shield className="h-5 w-5" strokeWidth={1.8} />
+        <span>MINDVAULT</span>
+      </div>
+      <Shield className="vault-auth-watermark absolute left-1/2 top-1/2" strokeWidth={0.8} aria-hidden="true" />
+      <div className="vault-auth-motto absolute bottom-7 left-1/2" aria-hidden="true">
+        <span>CAPTURE</span><i /> <span>CONNECT</span><i /> <span>REMEMBER</span><i /> <span>REVISIT</span>
       </div>
 
-      <div className="vault-auth-card max-w-md w-full bg-midnight-900 border border-midnight-800 rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+      <div className="vault-auth-card z-10 max-w-md w-full bg-midnight-900 border border-midnight-800 rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
         {/* Ambient Top Glow */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-vault-violet via-vault-electric to-vault-violetLight" />
 

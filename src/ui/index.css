@@ -90,12 +90,77 @@
     radial-gradient(ellipse at 92% 18%, color-mix(in srgb, var(--mindvault-blue) 7%, transparent), transparent 34%);
 }
 
+.vault-auth-stage {
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  margin-top: -1.5rem;
+  margin-bottom: -1.5rem;
+  min-height: max(80vh, calc(100svh - 8rem));
+  background:
+    radial-gradient(ellipse at 14% 8%, rgb(10 78 111 / 0.72), transparent 44%),
+    radial-gradient(ellipse at 88% 78%, rgb(10 33 68 / 0.45), transparent 50%),
+    linear-gradient(132deg, #082E49 0%, #071427 42%, #030612 100%);
+}
+
 .vault-auth-grid {
-  background-image: linear-gradient(rgb(var(--mv-midnight-700) / 0.12) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(var(--mv-midnight-700) / 0.12) 1px, transparent 1px);
-  background-size: 42px 42px;
-  mask-image: radial-gradient(ellipse at center, #000 8%, transparent 76%);
-  opacity: 0.55;
+  background-image: linear-gradient(rgb(124 164 189 / 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(124 164 189 / 0.1) 1px, transparent 1px);
+  background-size: 180px 180px;
+  mask-image: radial-gradient(ellipse at center, #000 20%, transparent 84%);
+  opacity: 0.8;
+}
+
+.vault-auth-dots {
+  width: 56%;
+  height: 76%;
+  left: auto;
+  background-image: radial-gradient(circle, rgb(159 184 203 / 0.28) 1.2px, transparent 1.8px);
+  background-size: 32px 32px;
+  background-position: right top;
+  mask-image: linear-gradient(120deg, transparent 0%, #000 38%, #000 86%, transparent 100%);
+  opacity: 0.72;
+}
+
+.vault-auth-brandline {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #EAF5FC;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.vault-auth-watermark {
+  z-index: 0;
+  width: clamp(16rem, 29vw, 25rem);
+  height: auto;
+  color: rgb(224 243 255 / 0.085);
+  transform: translate(-50%, -50%);
+  animation: auth-mark-float 8s ease-in-out infinite;
+}
+
+.vault-auth-motto {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: clamp(0.45rem, 1.2vw, 1rem);
+  transform: translateX(-50%);
+  color: #E2EDF5;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(0.55rem, 1vw, 0.75rem);
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  white-space: nowrap;
+}
+
+.vault-auth-motto i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #55C7D4;
+  box-shadow: 0 0 10px rgb(85 199 212 / 0.8);
 }
 
 .vault-auth-orb {
@@ -199,6 +264,11 @@
 @keyframes vault-lock-breathe {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-2px); }
+}
+
+@keyframes auth-mark-float {
+  0%, 100% { transform: translate(-50%, -50%) scale(0.985); }
+  50% { transform: translate(-50%, calc(-50% - 8px)) scale(1.015); }
 }
 
 :root[data-theme="light"] .text-white {
