@@ -224,7 +224,10 @@ export const App: React.FC = () => {
                 capabilities={capabilities}
                 memories={memories}
                 onOpenPreflight={() => setIsPreflightOpen(true)}
-                onReloadMemories={loadDecryptedMemories}
+                onVaultRestored={(restoredMetadata) => {
+                  setVaultMeta(restoredMetadata);
+                  setHasExistingVault(true);
+                }}
               />
             )}
 

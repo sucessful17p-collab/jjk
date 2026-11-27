@@ -113,7 +113,6 @@ describe('Cryptographic Engine & Vault Invariants', () => {
     const recoveryPhrase = generateRecoveryPhrase();
     const meta = await vaultMgr.initializeVault('CorrectMasterPassword123!', recoveryPhrase);
 
-    // @ts-ignore
     const { db } = await import('../../src/db/database');
     await db.vaultMeta.put(meta);
 
@@ -138,10 +137,23 @@ describe('Cryptographic Engine & Vault Invariants', () => {
     expect(backup.backupDigest.length).toBe(64);
 
     // Corrupting backup digest should fail import
-    const corruptBackup = { ...backup, backupDigest: 'corrupted_invalid_digest_hex_00000000000000000000000000000000000000' };
+    const corruptBackup = { ...backup, backupDigest: 'a'.repeat(64) };
     await expect(vaultMgr.importFullEncryptedBackup(corruptBackup)).rejects.toThrow(/integrity verification failed/);
+
+    // Even a correctly re-digested JSON file must pass structural validation before writes.
+    const malformedRecords = [{ ...enc, iv: 'not-base64' }];
+    const malformedBackup = {
+      ...backup,
+      records: malformedRecords,
+      backupDigest: await sha256(JSON.stringify(malformedRecords) + JSON.stringify(backup.relationships)),
+    };
+    const beforeImport = await db.encryptedMemories.toArray();
+    await expect(vaultMgr.importFullEncryptedBackup(malformedBackup)).rejects.toThrow(/invalid encrypted memory record/i);
+    expect(await db.encryptedMemories.toArray()).toEqual(beforeImport);
 
     // Valid import should succeed
     await expect(vaultMgr.importFullEncryptedBackup(backup)).resolves.toBeUndefined();
+    expect(vaultMgr.isUnlocked()).toBe(false);
+    expect(await db.encryptedMemories.get(testMem.id)).toBeDefined();
   });
 });

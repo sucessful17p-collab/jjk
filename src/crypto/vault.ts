@@ -13,6 +13,57 @@ export interface FullEncryptedBackup {
   backupDigest: string; // SHA-256 of canonical records
 }
 
+const MAX_BACKUP_RECORDS = 10_000;
+const MAX_BACKUP_RELATIONSHIPS = 50_000;
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isBase64(value: unknown, expectedBytes?: number): value is string {
+  if (typeof value !== 'string' || value.length === 0 || value.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    return false;
+  }
+  try {
+    const decoded = base64ToBuffer(value);
+    return expectedBytes === undefined || decoded.length === expectedBytes;
+  } catch {
+    return false;
+  }
+}
+
+function isEncryptedRecord(value: unknown): value is EncryptedRecord {
+  if (!isObject(value)) return false;
+  return typeof value.id === 'string' && value.id.length > 0 && value.id.length <= 200 &&
+    typeof value.ciphertext === 'string' && value.ciphertext.length > 0 && isBase64(value.ciphertext) &&
+    isBase64(value.iv, 12) && isBase64(value.authTag, 16) &&
+    Number.isFinite(value.createdAt) && Number.isFinite(value.updatedAt) &&
+    typeof value.isArchived === 'boolean' && Number.isInteger(value.version) && Number(value.version) > 0;
+}
+
+function isVaultMetadata(value: unknown): value is VaultMetadata {
+  if (!isObject(value)) return false;
+  return value.id === 'vault-primary' &&
+    (value.kdfAlgorithm === 'Argon2id' || value.kdfAlgorithm === 'PBKDF2') &&
+    isBase64(value.salt, 16) && isBase64(value.wrappedKey, 48) && isBase64(value.wrapIv, 12) &&
+    Number.isInteger(value.iterations) && Number(value.iterations) >= 1 && Number(value.iterations) <= 20 &&
+    Number.isInteger(value.memoryCost) && Number(value.memoryCost) >= 1 && Number(value.memoryCost) <= 1_048_576 &&
+    Number.isInteger(value.parallelism) && Number(value.parallelism) >= 1 && Number(value.parallelism) <= 16 &&
+    typeof value.recoveryHash === 'string' && /^[a-f0-9]{64}$/i.test(value.recoveryHash) &&
+    Number.isFinite(value.createdAt);
+}
+
+function isRelationship(value: unknown): value is MemoryRelationship {
+  if (!isObject(value)) return false;
+  return typeof value.id === 'string' && value.id.length > 0 && value.id.length <= 300 &&
+    typeof value.sourceMemoryId === 'string' && typeof value.targetMemoryId === 'string' &&
+    value.sourceMemoryId !== value.targetMemoryId &&
+    (value.type === 'RELATED_TO' || value.type === 'DERIVED_FROM' || value.type === 'CONTRADICTS') &&
+    (value.provenance === 'USER_CONFIRMED' || value.provenance === 'AI_SUGGESTED') &&
+    (value.rationale === undefined || (typeof value.rationale === 'string' && value.rationale.length <= 10_000)) &&
+    Number.isFinite(value.createdAt);
+}
+
 export class VaultManager {
   private activeDek: CryptoKey | null = null;
   private autoLockTimer: ReturnType<typeof setTimeout> | null = null;
@@ -273,16 +324,48 @@ export class VaultManager {
   /**
    * Imports an encrypted backup package, validating format version and integrity digest.
    */
-  public async importFullEncryptedBackup(backup: FullEncryptedBackup): Promise<void> {
-    if (backup.formatVersion !== 4) {
-      throw new Error(`Unsupported backup format version: ${backup.formatVersion}`);
+  public async validateFullEncryptedBackup(input: unknown): Promise<FullEncryptedBackup> {
+    if (!isObject(input) || input.formatVersion !== 4) {
+      throw new Error(`Unsupported or invalid backup format. Expected MindVault backup version 4.`);
     }
 
-    const recordData = JSON.stringify(backup.records) + JSON.stringify(backup.relationships);
+    if (input.vaultId !== 'vault-primary' || !isVaultMetadata(input.vaultMeta) ||
+        input.vaultId !== input.vaultMeta.id || !Number.isFinite(input.exportedAt) ||
+        !Array.isArray(input.records) || input.records.length > MAX_BACKUP_RECORDS ||
+        !Array.isArray(input.relationships) || input.relationships.length > MAX_BACKUP_RELATIONSHIPS ||
+        typeof input.backupDigest !== 'string' || !/^[a-f0-9]{64}$/i.test(input.backupDigest)) {
+      throw new Error('Backup structure is invalid or exceeds the supported item limits.');
+    }
+
+    const records = input.records;
+    const relationships = input.relationships;
+    if (!records.every(isEncryptedRecord)) {
+      throw new Error('Backup contains an invalid encrypted memory record.');
+    }
+    const recordIds = new Set(records.map(record => record.id));
+    if (recordIds.size !== records.length) {
+      throw new Error('Backup contains duplicate memory IDs.');
+    }
+    if (!relationships.every(isRelationship)) {
+      throw new Error('Backup contains an invalid memory relationship.');
+    }
+    const relationshipIds = new Set(relationships.map(relationship => relationship.id));
+    if (relationshipIds.size !== relationships.length || relationships.some(relationship =>
+      !recordIds.has(relationship.sourceMemoryId) || !recordIds.has(relationship.targetMemoryId))) {
+      throw new Error('Backup relationships are duplicated or refer to missing memories.');
+    }
+
+    const recordData = JSON.stringify(records) + JSON.stringify(relationships);
     const computedDigest = await sha256(recordData);
-    if (computedDigest !== backup.backupDigest) {
+    if (computedDigest !== input.backupDigest) {
       throw new Error('Backup integrity verification failed: Digest mismatch.');
     }
+
+    return input as unknown as FullEncryptedBackup;
+  }
+
+  public async importFullEncryptedBackup(input: unknown): Promise<void> {
+    const backup = await this.validateFullEncryptedBackup(input);
 
     await db.transaction('rw', db.vaultMeta, db.encryptedMemories, db.relationships, async () => {
       await db.vaultMeta.put(backup.vaultMeta);
@@ -291,6 +374,8 @@ export class VaultManager {
       await db.encryptedMemories.bulkPut(backup.records);
       await db.relationships.bulkPut(backup.relationships);
     });
+    // The restored vault may use a different DEK. Force a fresh unlock before any decryption.
+    this.lock();
   }
 }
 

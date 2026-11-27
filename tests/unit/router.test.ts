@@ -91,7 +91,7 @@ describe('Hybrid AI Router State Machine', () => {
 
     expect(res.success).toBe(false);
     expect(res.source).toBe('FAILED');
-    expect(res.error).toContain('Firebase AI Logic is not configured');
+    expect(res.error).toContain('Firebase App Check is not configured');
 
     // Verify audit record was created
     const recentLogs = await AuditLogger.getRecentEvents(5);

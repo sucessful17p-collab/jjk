@@ -24,7 +24,7 @@ interface PrivacyCenterProps {
   capabilities: DeviceCapabilities | null;
   memories: Memory[];
   onOpenPreflight?: () => void;
-  onReloadMemories?: () => Promise<void>;
+  onVaultRestored?: (metadata: VaultMetadata) => void;
 }
 
 export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
@@ -32,7 +32,7 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
   capabilities,
   memories,
   onOpenPreflight,
-  onReloadMemories,
+  onVaultRestored,
 }) => {
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
@@ -81,13 +81,24 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
     if (!file) return;
 
     try {
+      if (file.size > 50 * 1024 * 1024) {
+        throw new Error('Backup files must be 50 MB or smaller.');
+      }
       const text = await file.text();
-      const backup: FullEncryptedBackup = JSON.parse(text);
+      const parsed: unknown = JSON.parse(text);
+      const backup: FullEncryptedBackup = await vault.validateFullEncryptedBackup(parsed);
+
+      const confirmed = window.confirm(
+        `Restore ${backup.records.length} encrypted memories and ${backup.relationships.length} relationships?\n\n` +
+        'This permanently replaces the vault currently stored in this browser. Your current vault is not merged. ' +
+        'After restore, unlock using the passphrase for the backup.'
+      );
+      if (!confirmed) return;
 
       await vault.importFullEncryptedBackup(backup);
-      await onReloadMemories?.();
+      onVaultRestored?.(backup.vaultMeta);
 
-      setExportMessage(`Successfully restored vault with ${backup.records.length} records!`);
+      setExportMessage(`Restored ${backup.records.length} encrypted memories. Vault locked; unlock with the backup passphrase.`);
       setTimeout(() => setExportMessage(null), 4000);
     } catch (err: any) {
       setErrorMessage(`Import error: ${err.message}`);
@@ -206,7 +217,7 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
             <button
               onClick={() => fileInputRef.current?.click()}
               className="px-3 py-1.5 rounded-lg text-xs font-medium bg-midnight-800 hover:bg-midnight-700 text-slate-200 flex items-center space-x-1 border border-midnight-700"
-              title="Import and restore an encrypted vault backup"
+              title="Validate and restore an encrypted vault backup; restore replaces this browser's current vault"
             >
               <Upload className="w-3.5 h-3.5 text-vault-electricLight" />
               <span>Import Encrypted Vault</span>
