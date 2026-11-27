@@ -13,11 +13,13 @@ import {
   FileCode,
   HardDrive
 } from 'lucide-react';
+import { Cloud } from 'lucide-react';
 import { AuditLogger } from '../../audit/auditLogger';
 import { CapabilityResolver, type DeviceCapabilities } from '../../ai/capabilityResolver';
 import { vault, type FullEncryptedBackup } from '../../crypto/vault';
 import { isCloudConfigured, isFirebaseConfigured } from '../../config/firebaseStatus';
 import type { AuditEvent, VaultMetadata, Memory } from '../../types';
+import { syncEncryptedVault } from '../../firebase/encryptedVaultSync';
 
 interface PrivacyCenterProps {
   metadata: VaultMetadata | null;
@@ -37,6 +39,8 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -52,6 +56,20 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
     if (confirm('Clear local inference audit logs?')) {
       await AuditLogger.clearAuditHistory();
       await loadAuditEvents();
+    }
+  };
+
+  const handleEncryptedSync = async () => {
+    setSyncing(true);
+    setSyncMessage(null);
+    setErrorMessage(null);
+    try {
+      const result = await syncEncryptedVault();
+      setSyncMessage(`Encrypted sync complete for ${result.userEmail || 'your Google account'} · ${result.uploaded} uploaded · ${result.downloaded} received.`);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Encrypted sync failed.');
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -141,6 +159,23 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Hardware & On-Device AI Capability Card */}
+      <section className="rounded-2xl border border-vault-electric/20 bg-midnight-900 p-5 shadow-xl">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-2xl">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-white"><Cloud className="h-4 w-4 text-vault-electricLight"/>Encrypted cross-device sync</h3>
+            <p className="mt-2 text-xs leading-relaxed text-slate-400">Optional Google sign-in. Only encrypted memory records and passphrase-wrapped vault metadata are sent to your user-scoped Firestore path. Notes, keys, and recovery verifier stay off the wire. App Check must be registered for this web app; a site key alone does not prove attestation.</p>
+            <p className="mt-1 text-[11px] text-slate-500">Sync currently merges the newest version per record. Deletions and relationship links are not synchronized.</p>
+          </div>
+          <button type="button" onClick={handleEncryptedSync} disabled={!isCloudConfigured() || syncing} className="inline-flex items-center gap-2 rounded-xl border border-vault-electric/30 bg-vault-electric/10 px-3.5 py-2 text-xs font-medium text-vault-electricLight disabled:cursor-not-allowed disabled:opacity-40">
+            <Cloud className="h-3.5 w-3.5"/>{syncing ? 'Signing in & syncing…' : 'Sign in & sync ciphertext'}
+          </button>
+        </div>
+        {(!isCloudConfigured()) && <p className="mt-3 text-[11px] text-amber-300">Disabled: configure real Firebase web settings and the reCAPTCHA Enterprise site key first. App Check registration and Firebase Auth/Firestore enablement are still required in the console.</p>}
+        {syncMessage && <p role="status" className="mt-3 text-xs text-emerald-300">{syncMessage}</p>}
+        {errorMessage && <p role="alert" className="mt-3 text-xs text-rose-300">{errorMessage}</p>}
+      </section>
 
       {/* Hardware & On-Device AI Capability Card */}
       <div className="bg-midnight-900 border border-midnight-800 rounded-2xl p-5 shadow-xl">
@@ -268,6 +303,7 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
                   <th className="py-2 px-3">Mode</th>
                   <th className="py-2 px-3">Source Attribution</th>
                   <th className="py-2 px-3">Duration</th>
+                  <th className="py-2 px-3">Route explanation</th>
                   <th className="py-2 px-3">Status</th>
                 </tr>
               </thead>
@@ -291,6 +327,7 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
                       </span>
                     </td>
                     <td className="py-2.5 px-3 text-slate-400">{evt.durationMs}ms</td>
+                    <td className="py-2.5 px-3 max-w-xs whitespace-normal text-slate-400">{evt.routeReason || 'Not recorded (older request)'}</td>
                     <td className="py-2.5 px-3">
                       <span
                         className={

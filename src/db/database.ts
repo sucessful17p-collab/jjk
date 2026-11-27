@@ -15,12 +15,19 @@ export interface GemsFeedback {
   snoozeUntil?: number;
 }
 
+export interface DeferredEnrichment {
+  memoryId: string;
+  queuedAt: number;
+  state: 'WAITING_FOR_CONNECTION' | 'READY_FOR_REVIEW';
+}
+
 export class MindVaultDatabase extends Dexie {
   public vaultMeta!: Table<VaultMetadata, string>;
   public encryptedMemories!: Table<EncryptedRecord, string>;
   public relationships!: Table<MemoryRelationship, string>;
   public auditEvents!: Table<AuditEvent, string>;
   public gemsFeedback!: Table<GemsFeedback, string>;
+  public deferredEnrichment!: Table<DeferredEnrichment, string>;
 
   constructor() {
     super('MindVaultDB');
@@ -30,6 +37,14 @@ export class MindVaultDatabase extends Dexie {
       relationships: 'id, sourceMemoryId, targetMemoryId, type, provenance',
       auditEvents: 'id, requestId, taskType, startTime, status',
       gemsFeedback: 'id, memoryId, status, snoozeUntil',
+    });
+    this.version(2).stores({
+      vaultMeta: 'id',
+      encryptedMemories: 'id, updatedAt, isArchived, version',
+      relationships: 'id, sourceMemoryId, targetMemoryId, type, provenance',
+      auditEvents: 'id, requestId, taskType, startTime, status',
+      gemsFeedback: 'id, memoryId, status, snoozeUntil',
+      deferredEnrichment: 'memoryId, queuedAt, state',
     });
   }
 }

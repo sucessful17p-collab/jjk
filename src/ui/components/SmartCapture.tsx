@@ -10,6 +10,8 @@ import {
   FileText
 } from 'lucide-react';
 import { memoryRepo } from '../../db/memoryRepo';
+import { db } from '../../db/database';
+import { getRoutingThreshold } from '../../config/routingConfig';
 import { searchIndex } from '../../search/indexer';
 import { HybridRouter } from '../../ai/hybridRouter';
 import type { Memory } from '../../types';
@@ -26,6 +28,8 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
   const [isProcessingAI, setIsProcessingAI] = useState(false);
   const [aiMessage, setAiMessage] = useState<string | null>(null);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [studySummary, setStudySummary] = useState<string | null>(null);
+  const [actionItems, setActionItems] = useState<string[]>([]);
   const relatedMemories = useMemo(() => {
     const query = `${title} ${content}`.trim();
     if (query.length < 28) return [];
@@ -53,6 +57,9 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
 
     try {
       const memory = await memoryRepo.createMemory(finalTitle, content.trim(), tags);
+      if (content.trim().length > getRoutingThreshold().maxOnDeviceChars) {
+        await db.deferredEnrichment.put({ memoryId: memory.id, queuedAt: Date.now(), state: navigator.onLine ? 'READY_FOR_REVIEW' : 'WAITING_FOR_CONNECTION' });
+      }
       searchIndex.indexMemory(memory);
       onMemoryCreated(memory);
 
@@ -79,7 +86,7 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
       });
       if (res.success && res.data?.suggestedTitle) {
         setTitle(res.data.suggestedTitle);
-        setAiMessage(`Suggested title via ${res.modelIdentifier} (${res.durationMs}ms)`);
+        setAiMessage(`${res.source === 'SDK_REPORTED_IN_CLOUD' ? 'Cloud' : res.source === 'SDK_REPORTED_ON_DEVICE' ? 'On-device model' : 'Offline rule helper'} · ${res.durationMs}ms · ${res.routeReason || 'Local-first privacy route'}`);
       }
     } catch (err) {
       setAiMessage('Could not generate title locally.');
@@ -102,13 +109,32 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
       if (res.success && res.data?.tags) {
         const merged = Array.from(new Set([...tags, ...res.data.tags]));
         setTags(merged);
-        setAiMessage(`Extracted ${res.data.tags.length} tags on-device (${res.durationMs}ms)`);
+        setAiMessage(`Extracted ${res.data.tags.length} tags · ${res.source === 'SDK_REPORTED_ON_DEVICE' ? 'On-device model' : 'Offline rule helper'} · ${res.durationMs}ms · ${res.routeReason || 'Local-first privacy route'}`);
       }
     } catch (err) {
       setAiMessage('Local tag extraction failed.');
     } finally {
       setIsProcessingAI(false);
       setTimeout(() => setAiMessage(null), 3500);
+    }
+  };
+
+  const handleOfflineStudyTools = async () => {
+    if (!content.trim()) return;
+    setIsProcessingAI(true);
+    setAiMessage('Running private offline study tools…');
+    try {
+      const [summary, actions] = await Promise.all([
+        HybridRouter.route<{ summary: string }>({ taskType: 'SUMMARIZE_NOTE', input: { content: content.trim() }, mode: 'LOCAL_ONLY' }),
+        HybridRouter.route<{ actionItems: string[] }>({ taskType: 'EXTRACT_ACTION_ITEMS', input: { content: content.trim() }, mode: 'LOCAL_ONLY' }),
+      ]);
+      if (summary.success && summary.data) setStudySummary(summary.data.summary);
+      if (actions.success && actions.data) setActionItems(actions.data.actionItems);
+      const outputs = [summary, actions].filter(result => result.success);
+      const localModels = outputs.every(result => result.source === 'SDK_REPORTED_ON_DEVICE');
+      setAiMessage(`${localModels ? 'On-device model' : 'Local/offline processing'} · ${Math.max(...outputs.map(result => result.durationMs), 0)}ms · Notes are never uploaded by these tools.`);
+    } finally {
+      setIsProcessingAI(false);
     }
   };
 
@@ -215,15 +241,24 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
         )}
 
         {aiMessage && (
-          <div className="p-2 rounded-xl bg-vault-violet/10 border border-vault-violet/30 text-vault-violetLight text-xs flex items-center space-x-2 font-mono">
-            <Sparkles className="w-3.5 h-3.5 shrink-0 animate-spin" />
+          <div role="status" aria-live="polite" className="p-2.5 rounded-xl bg-vault-violet/10 border border-vault-violet/30 text-vault-violetLight text-xs flex items-start space-x-2 font-mono">
+            <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>{aiMessage}</span>
           </div>
         )}
 
+        {(studySummary || actionItems.length > 0) && <section className="rounded-xl border border-vault-electric/20 bg-midnight-950/70 p-3 text-xs" aria-label="Local study results">
+          {studySummary && <><h4 className="font-semibold text-vault-electricLight">Quick recap</h4><p className="mt-1 text-slate-300">{studySummary}</p></>}
+          {actionItems.length > 0 && <><h4 className="mt-3 font-semibold text-vault-electricLight">Next steps found in your text</h4><ul className="mt-1 list-disc space-y-1 pl-4 text-slate-300">{actionItems.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></>}
+          <p className="mt-2 text-[10px] text-slate-500">Review only; these suggestions are not saved into the note unless you copy them.</p>
+        </section>}
+
         {/* Action bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-midnight-800/80">
           <div className="flex items-center space-x-2">
+            <button type="button" disabled={!content.trim() || isProcessingAI} onClick={handleOfflineStudyTools} className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-midnight-800 hover:bg-midnight-700 text-slate-300 border border-midnight-700 disabled:opacity-40 transition-colors" title="Summarize and find explicitly stated next steps locally">
+              <Sparkles className="h-3.5 w-3.5 text-vault-electricLight"/><span>Study Tools (Local)</span>
+            </button>
             <button
               type="button"
               disabled={!content.trim() || isProcessingAI}

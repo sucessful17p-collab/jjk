@@ -18,15 +18,18 @@ import { CapsuleBuilder, type ExcerptItem } from '../../capsule/capsuleBuilder';
 import { CapsuleGuard } from '../../capsule/capsuleGuard';
 import { HybridRouter } from '../../ai/hybridRouter';
 import { isCloudConfigured } from '../../config/firebaseStatus';
+import { redactIdentifiersLocally } from '../../ai/privacyRouter';
 import type { Memory, ContextCapsule } from '../../types';
 
 interface CapsuleModalProps {
   memories: Memory[];
+  initialMemoryIds?: string[];
   onSynthesisComplete?: (result: any) => void;
 }
 
 export const CapsuleModal: React.FC<CapsuleModalProps> = ({
   memories,
+  initialMemoryIds,
   onSynthesisComplete,
 }) => {
   const [purpose, setPurpose] = useState('Synthesize project milestones and privacy architecture');
@@ -39,6 +42,7 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({
   const [previousDigest, setPreviousDigest] = useState<string | null>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editedText, setEditedText] = useState<string>('');
+  const [redactionsApplied, setRedactionsApplied] = useState(0);
   const cloudConfigured = isCloudConfigured();
 
   // Generate draft capsule from candidate memories
@@ -47,10 +51,20 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({
     setSynthesisResult(null);
 
     // Pick 3 candidate memories relevant to purpose
-    const candidates = memories.slice(0, 3).map(m => ({
-      memory: m,
-      reason: `Contains relevant keywords regarding ${m.tags.join(', ') || 'project requirements'}.`,
-    }));
+    const preferred = new Set(initialMemoryIds || []);
+    const ordered = preferred.size ? [...memories.filter(memory => preferred.has(memory.id)), ...memories.filter(memory => !preferred.has(memory.id))] : memories;
+    let redactionCount = 0;
+    const safePurpose = redactIdentifiersLocally(purpose);
+    redactionCount += safePurpose.count;
+    if (safePurpose.text !== purpose) setPurpose(safePurpose.text);
+    const candidates = ordered.slice(0, 3).map(m => {
+      const safeContent = redactIdentifiersLocally(m.content);
+      redactionCount += safeContent.count;
+      return {
+        memory: { ...m, content: safeContent.text },
+        reason: `Contains relevant keywords regarding ${m.tags.join(', ') || 'project requirements'}${safeContent.count ? ` · ${safeContent.count} private identifier(s) redacted locally` : ''}.`,
+      };
+    });
 
     if (candidates.length === 0) {
       setErrorMsg('No memories available to synthesize.');
@@ -64,6 +78,7 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({
 
     setActiveCapsule(capsule);
     setExcerptItems(items);
+    setRedactionsApplied(redactionCount);
   };
 
   const handleRemoveExcerpt = async (index: number) => {
@@ -167,6 +182,7 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({
 
   return (
     <div className="space-y-5">
+      <p className="rounded-xl border border-emerald-400/15 bg-emerald-400/5 px-3 py-2 text-[11px] text-slate-400">Capsule draft masks obvious emails, phone numbers, and credential-shaped values on this device. Health, journal, and other sensitive content remains local-only and is blocked from cloud routing.</p>
       <div className="bg-midnight-900 border border-midnight-800 rounded-2xl p-5 shadow-xl">
         <div className="flex items-center space-x-2 mb-2">
           <Sparkles className="w-4 h-4 text-vault-violetLight" />
@@ -222,6 +238,7 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({
                 <span className="text-xs font-mono text-vault-violetLight">{activeCapsule.id}</span>
               </div>
               <p className="text-xs text-slate-300 mt-0.5">Purpose: <strong>{activeCapsule.purpose}</strong></p>
+              {redactionsApplied > 0 && <p className="mt-1 text-[11px] text-emerald-300">{redactionsApplied} obvious identifier(s) masked on-device before review. Check each excerpt before approving.</p>}
             </div>
 
             <div className="flex items-center space-x-2">
@@ -393,6 +410,7 @@ export const CapsuleModal: React.FC<CapsuleModalProps> = ({
               <span>{synthesisResult.durationMs}ms</span>
             </div>
           </div>
+          <p className="text-[11px] leading-relaxed text-slate-400">Route: {synthesisResult.routeReason || 'User-approved context capsule sent to cloud.'}</p>
 
           <p className="text-xs text-slate-200 leading-relaxed font-sans">
             {synthesisResult.data.synthesis}

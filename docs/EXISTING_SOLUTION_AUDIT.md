@@ -20,8 +20,8 @@ The existing test suite covers cryptography, search, receipts, capsule tampering
 ## Verified boundaries and limitations
 
 - Vault capture, persistence, search, and offline processing remain independent of Firebase configuration.
-- Cloud inference has not been exercised against a live Firebase project in this workspace; credentials, App Check registration, and project-side enforcement are deployment setup requirements.
+- Cloud inference, Auth sign-in, Firestore sync, Remote Config fetch, and App Check attestation have not been exercised against a configured live Firebase project in this workspace; project configuration and console-side enablement remain deployment setup requirements.
 - The post-update production-only `npm audit` could not be refreshed because network access was declined. `npm install` reported 3 advisories overall (1 moderate, 2 critical); the production/development split remains unverified.
-- The repository contains Firestore rules, but no Firebase Authentication or cloud-sync implementation. The rules alone do not provide synchronization.
+- Optional Google Auth and ciphertext-only Firestore sync are implemented. They require explicit user initiation, real App Check, and the same vault key on each device; deletion and relationship sync remain unimplemented.
 - The deterministic offline processor is a lightweight fallback, not a generative model. Its returned model identifier makes that distinction visible.
-- Build and automated test results are recorded in the project change summary; a live browser/device Prompt API test requires a supported Chrome environment and available Gemini Nano model.
+- `npm run build` passes. `npm test -- --reporter=dot` passes (9 files, 37 tests); a live browser/device Prompt API test requires supported Chrome and an available Gemini Nano model.

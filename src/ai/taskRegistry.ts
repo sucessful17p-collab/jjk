@@ -4,6 +4,7 @@ import type { PrivacyMode } from '../types';
 export type TaskType =
   | 'SUMMARIZE_NOTE'
   | 'EXTRACT_TAGS'
+  | 'EXTRACT_ACTION_ITEMS'
   | 'SUGGEST_TITLE'
   | 'SYNTHESIZE_MEMORIES'
   | 'ANSWER_QUESTION';
@@ -43,6 +44,9 @@ export const SuggestTitleInputSchema = z.object({
 export const SuggestTitleOutputSchema = z.object({
   suggestedTitle: z.string().min(1).max(120),
 });
+
+export const ExtractActionItemsInputSchema = z.object({ content: z.string().min(1).max(10000) });
+export const ExtractActionItemsOutputSchema = z.object({ actionItems: z.array(z.string()).max(12) });
 
 export const SynthesizeMemoriesInputSchema = z.object({
   topic: z.string().min(1),
@@ -93,6 +97,16 @@ export const TASK_REGISTRY: Record<TaskType, TaskDefinition> = {
     defaultMode: 'LOCAL_ONLY',
     inputSchema: ExtractTagsInputSchema,
     outputSchema: ExtractTagsOutputSchema,
+  },
+  EXTRACT_ACTION_ITEMS: {
+    type: 'EXTRACT_ACTION_ITEMS',
+    description: 'Extract explicit next steps from a note locally',
+    supportsLocal: true,
+    supportsCloud: false,
+    requiresCapsule: false,
+    defaultMode: 'LOCAL_ONLY',
+    inputSchema: ExtractActionItemsInputSchema,
+    outputSchema: ExtractActionItemsOutputSchema,
   },
   SUGGEST_TITLE: {
     type: 'SUGGEST_TITLE',

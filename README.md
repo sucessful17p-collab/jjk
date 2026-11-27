@@ -16,6 +16,11 @@ People continuously generate valuable thoughts—personal ideas, study notes, re
 - **Private Context Capsule:** Users retain absolute veto power. No memory is sent to cloud AI without explicit excerpt review and deterministic SHA-256 payload locking.
 - **Firebase AI Logic:** Official Firebase AI Logic Web SDK for cloud reasoning. Cloud requests fail closed unless Firebase and App Check are configured; responses are accepted only when the SDK reports cloud execution.
 - **Thought Continuity:** While capturing a note, MindVault surfaces a few strong local matches with the exact shared terms and excerpt, helping users reconnect an idea before saving it again.
+- **Exam-prep continuity (StudyFlow):** “Where was I?” resumes the latest study trail; local source-excerpt recall cards, note summaries, tags, and explicitly stated action items work offline. Phrase-overlap decision drift is tentative and requires user confirmation.
+- **Privacy-aware routing:** Credential-, health-, and journal-like text is conservatively restricted to local processing. Long-note routing uses a Remote Config threshold with an 8,000-character local default. Cloud reasoning still requires a reviewed capsule and real App Check; an offline queue never sends automatically.
+- **Hybrid inspector:** Capture helpers report Firebase/Chrome on-device model, cloud model, or deterministic offline helper, with elapsed time and route reason. Details are also recorded in the local audit log.
+- **Deferred cloud review:** Long notes are queued locally by ID and become reviewable when online. The user opens Context Capsule, reviews excerpts, and explicitly approves before a cloud request.
+- **Encrypted Firebase sync:** Optional Google sign-in syncs ciphertext records and passphrase-wrapped vault metadata to the authenticated user's Firestore path. Devices must share the same vault key (restore the same encrypted backup first); deletion tombstones and relationship links are not synced yet. Firebase Auth, Firestore, and registered App Check must be enabled in the project.
 
 ---
 
@@ -40,7 +45,7 @@ npm run build
 npm run dev
 ```
 
-To configure Firebase cloud reasoning, copy `.env.example` to `.env.local`, fill in your Firebase web app and reCAPTCHA Enterprise site key, then follow [Firebase Setup & App Check](docs/FIREBASE_SETUP.md). Without this configuration, the vault and offline features continue to work and cloud reasoning fails closed.
+To configure Firebase services, copy `.env.example` to `.env.local`, fill in your Firebase web app and reCAPTCHA Enterprise site key, then follow [Firebase Setup & App Check](docs/FIREBASE_SETUP.md). Environment variables only indicate configuration presence; they do not prove App Check registration, service enablement, or successful live requests.
 
 ---
 

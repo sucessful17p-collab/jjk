@@ -4,6 +4,8 @@ import { LocalInferenceProvider } from './localInference';
 import { CloudInferenceProvider } from './cloudInference';
 import { AuditLogger } from '../audit/auditLogger';
 import type { PrivacyMode, ContextCapsule, InferenceSource } from '../types';
+import { classifyPrivacyRoute } from './privacyRouter';
+import { getRoutingThreshold } from '../config/routingConfig';
 
 export interface RouterRequest {
   taskType: TaskType;
@@ -21,6 +23,7 @@ export interface RouterResponse<T = unknown> {
   durationMs: number;
   error?: string;
   requestId: string;
+  routeReason?: string;
 }
 
 export class HybridRouter {
@@ -30,6 +33,7 @@ export class HybridRouter {
   public static async route<T = unknown>(req: RouterRequest): Promise<RouterResponse<T>> {
     const requestId = 'req_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now();
     const startTime = Date.now();
+    const route = classifyPrivacyRoute({ input: req.input, approvedExcerpts: req.contextCapsule?.selectedExcerpts, purpose: req.contextCapsule?.purpose }, req.taskType, getRoutingThreshold().maxOnDeviceChars);
 
     // 1. VALIDATE_REQUEST
     const taskDef = TASK_REGISTRY[req.taskType];
@@ -42,6 +46,7 @@ export class HybridRouter {
         durationMs: 0,
         error: `Unsupported task: ${req.taskType}`,
         requestId,
+        routeReason: route.reason,
       };
     }
 
@@ -55,11 +60,18 @@ export class HybridRouter {
         durationMs: 0,
         error: `Invalid input schema for ${req.taskType}: ${inputValidation.error.message}`,
         requestId,
+        routeReason: route.reason,
       };
     }
 
     // Determine target mode
     const mode = req.mode || taskDef.defaultMode;
+    const isCloudMode = mode === 'CLOUD_AFTER_APPROVAL' || mode === 'AUTOMATIC_FALLBACK';
+    if (route.sensitive && isCloudMode) {
+      const reason = `${route.reason} Cloud routing was blocked.`;
+      await this.recordFailure(requestId, req, startTime, 'SENSITIVE_LOCAL_ONLY', reason);
+      return { success: false, source: 'FAILED', modelIdentifier: 'none', durationMs: Date.now() - startTime, error: reason, requestId, routeReason: reason };
+    }
 
     // 2. CHECK_CONSENT & CAPSULE
     if (mode === 'CLOUD_AFTER_APPROVAL' || req.taskType === 'SYNTHESIZE_MEMORIES') {
@@ -72,6 +84,7 @@ export class HybridRouter {
           durationMs: 0,
           error: 'Cloud reasoning requires an approved Private Context Capsule.',
           requestId,
+          routeReason: route.reason,
         };
       }
 
@@ -127,6 +140,7 @@ export class HybridRouter {
             durationMs: Date.now() - startTime,
             error: 'Local execution failed. User confirmation is required before attempting cloud reasoning.',
             requestId,
+            routeReason: route.reason,
           };
         }
       } else if (mode === 'AUTOMATIC_FALLBACK') {
@@ -191,6 +205,7 @@ export class HybridRouter {
         completionTime,
         durationMs: duration || (completionTime - startTime),
         status: 'SUCCESS',
+        routeReason: route.reason,
       });
 
       return {
@@ -200,6 +215,7 @@ export class HybridRouter {
         modelIdentifier: modelId,
         durationMs: duration,
         requestId,
+        routeReason: route.reason,
       };
 
     } catch (execErr: any) {
@@ -211,6 +227,7 @@ export class HybridRouter {
         durationMs: Date.now() - startTime,
         error: execErr.message || 'Execution failed',
         requestId,
+        routeReason: route.reason,
       };
     }
   }
@@ -224,6 +241,7 @@ export class HybridRouter {
   ): Promise<void> {
     const completionTime = Date.now();
     const requestedMode = req.mode || TASK_REGISTRY[req.taskType]?.defaultMode || 'LOCAL_ONLY';
+    const privacyRoute = classifyPrivacyRoute({ input: req.input, approvedExcerpts: req.contextCapsule?.selectedExcerpts, purpose: req.contextCapsule?.purpose }, req.taskType);
     await AuditLogger.logEvent({
       requestId,
       taskType: req.taskType,
@@ -240,6 +258,7 @@ export class HybridRouter {
       durationMs: completionTime - startTime,
       status: 'FAILED',
       errorCategory: `${errorCategory}: ${errorMsg}`,
+      routeReason: privacyRoute.reason,
     });
   }
 }

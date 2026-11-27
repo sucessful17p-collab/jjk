@@ -128,4 +128,5 @@ export interface AuditEvent {
   durationMs: number;
   status: "SUCCESS" | "FAILED" | "CANCELLED" | "REJECTED";
   errorCategory?: string;
+  routeReason?: string;
 }

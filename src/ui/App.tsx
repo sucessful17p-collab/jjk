@@ -8,6 +8,8 @@ import { Header } from './components/Header';
 import { VaultUnlock } from './components/VaultUnlock';
 import { SmartCapture } from './components/SmartCapture';
 import { DailyMemorySpotlight } from './components/DailyMemorySpotlight';
+import { StudyContinuity } from './components/StudyContinuity';
+import { DeferredEnrichmentQueue } from './components/DeferredEnrichmentQueue';
 import { MemoryList } from './components/MemoryList';
 import { ReceiptViewer } from './components/ReceiptViewer';
 import { CapsuleModal } from './components/CapsuleModal';
@@ -18,6 +20,7 @@ import { DemoSuite } from './components/DemoSuite';
 import { ModelPreflightModal } from './components/ModelPreflightModal';
 import { CommandPalette } from './components/CommandPalette';
 import type { VaultMetadata, Memory } from '../types';
+import { refreshRoutingConfig } from '../config/routingConfig';
 
 type Appearance = 'light' | 'dark';
 
@@ -41,6 +44,7 @@ export const App: React.FC = () => {
   const [isPreflightOpen, setIsPreflightOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [appearance, setAppearance] = useState<Appearance>(getSavedAppearance);
+  const [enrichmentMemoryIds, setEnrichmentMemoryIds] = useState<string[]>([]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = appearance;
@@ -79,6 +83,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     checkExistingVault();
     inspectSystemCapabilities();
+    void refreshRoutingConfig();
 
     // Register auto-lock listener
     const unregister = vault.registerLockListener(() => {
@@ -203,6 +208,11 @@ export const App: React.FC = () => {
           <div>
             {activeTab === 'capture' && (
               <div className="space-y-6">
+                <div className="rounded-xl border border-vault-electric/15 bg-vault-electric/5 px-4 py-3 text-xs text-slate-300">
+                  <span className="font-semibold text-vault-electricLight">StudyFlow · exam-prep students</span> — pick up where you left off and test recall from your own notes, locally.
+                </div>
+                <StudyContinuity memories={memories} onOpen={handleSelectForTrail} onCompareCloud={ids => { setEnrichmentMemoryIds(ids); setActiveTab('capsule'); }} />
+                <DeferredEnrichmentQueue memories={memories} isOnline={isOnline} onReview={memory => { setEnrichmentMemoryIds([memory.id]); setActiveTab('capsule'); }} />
                 <DailyMemorySpotlight memories={memories} onExplore={handleSelectForTrail} />
                 <SmartCapture onMemoryCreated={handleMemoryCreated} />
                 <MemoryList
@@ -224,6 +234,7 @@ export const App: React.FC = () => {
             {activeTab === 'capsule' && (
               <CapsuleModal
                 memories={memories}
+                initialMemoryIds={enrichmentMemoryIds}
                 onSynthesisComplete={loadDecryptedMemories}
               />
             )}

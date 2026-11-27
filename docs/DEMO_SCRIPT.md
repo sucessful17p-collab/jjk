@@ -17,8 +17,18 @@
 ## Step 2: Seed Deterministic StudyFlow Dataset
 1. Navigate to the **Demo Suite** tab.
 2. Click **Reset & Seed StudyFlow (10 Memories)**.
+
+3. Observe progress indicators as 10 memories and verified relationships are envelope-encrypted with AES-256-GCM and indexed into memory.
 3. Observe progress indicators as 10 memories and verified relationships are envelope-encrypted with AES-256-GCM and indexed into memory.
 4. Return to **Smart Capture** and begin a thought related to one seeded memory. Inspect the local related-thought matches, snippets, and matched terms before saving.
+
+## Exam-prep continuity and offline proof
+
+1. On Capture, show **StudyFlow · exam-prep students**, **Where was I?**, and the source-excerpt recall card. These read only unlocked local memories.
+2. Use **Study Tools (Local)** to summarize a note and extract explicit next steps; the inspector labels the actual source as an on-device model or the deterministic offline helper.
+3. Turn on airplane mode in the operating system, then capture a note and run the local tools again. The network badge should show offline while the encrypted local workflow remains available. This proves offline capture and local processing for that device; it does not prove Firebase cloud availability.
+4. For a long note, show the deferred review queue. Restore connectivity, open it in Context Capsule, select excerpts, and review/approve them before cloud synthesis. Do not imply queue items are transmitted automatically.
+5. In Privacy & Audit, show the ciphertext-only sync control and its Firebase/App Check prerequisites. Do not claim live sync or attestation unless the configured project has actually accepted a real request.
 
 ---
 

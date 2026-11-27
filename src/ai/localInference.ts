@@ -126,6 +126,7 @@ export class LocalInferenceProvider {
     const outputContracts: Record<string, string> = {
       SUMMARIZE_NOTE: 'Return only a JSON object with a non-empty summary string and a keyPoints array of strings.',
       EXTRACT_TAGS: 'Return only a JSON object with a tags array of short lowercase words or hyphenated terms.',
+      EXTRACT_ACTION_ITEMS: 'Return only a JSON object with actionItems, an array of explicit next steps from the note. Do not invent tasks.',
       SUGGEST_TITLE: 'Return only a JSON object with a concise suggestedTitle string.',
       ANSWER_QUESTION: 'Return only a JSON object with answer, classification, extractedQuotes, and optional confidenceExplanation. Quotes must be exact substrings from supplied context; if unsupported, classify as insufficient.',
     };
@@ -159,6 +160,12 @@ export class LocalInferenceProvider {
       return JSON.stringify({
         suggestedTitle: words.length > 0 ? words.charAt(0).toUpperCase() + words.slice(1) : 'Personal Thought'
       });
+    }
+
+    if (taskType === 'EXTRACT_ACTION_ITEMS') {
+      const actionCue = /\b(need to|remember to|must|should|next step|todo|to-do|action item|follow up|review|submit|finish|prepare|read|practice)\b/i;
+      const actionItems = cleanContent.split(/[.!?\n]+/).map(line => line.trim()).filter(line => actionCue.test(line)).slice(0, 12);
+      return JSON.stringify({ actionItems });
     }
 
     return JSON.stringify({

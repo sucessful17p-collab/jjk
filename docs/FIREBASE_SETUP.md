@@ -2,7 +2,7 @@
 
 ## 1. Firebase Project Configuration
 
-MindVault integrates with **Firebase AI Logic** and **Firebase App Check** for production cloud reasoning.
+MindVault integrates with **Firebase AI Logic**, **Remote Config**, optional **Firebase Authentication + Cloud Firestore ciphertext sync**, and **Firebase App Check**. Real inference and sync require a registered web app and enabled project services.
 
 ### Environment Variables (.env.local):
 Create a `.env.local` file in the root directory:
@@ -34,8 +34,16 @@ Firebase AI Logic App Check enforcement became mandatory on November 2, 2026.
 
 ## 3. Firestore Security Rules Deployment
 
-When cloud synchronization is enabled:
+MindVault's optional encrypted sync uses Google sign-in and Firestore. Enable Google as an Auth provider, enable Firestore, register/enforce App Check for the deployed web app, then deploy the rules:
 ```bash
 firebase deploy --only firestore:rules,firestore:indexes
 ```
-The deployed rules enforce user-level isolation where `request.auth.uid == userId` for all encrypted stores with a default deny posture. The current app stores its vault locally and does not implement Firebase Authentication or cloud sync; these rules do not enable either feature by themselves.
+The deployed rules enforce user-level isolation where `request.auth.uid == userId` for encrypted stores with a default-deny posture. In Privacy & Audit, choose **Sign in & sync ciphertext**. The app sends ciphertext records and passphrase-wrapped metadata only; it omits the recovery verifier. To use another device, restore the same encrypted vault backup and unlock it first. Conflicting vault keys fail closed. This implementation does not sync deletions or relationship links. Console configuration and rules deployment do not prove that live sync or App Check attestation has been exercised.
+
+## 4. Remote Config routing threshold
+
+Remote Config key `on_device_max_chars` controls the long-note threshold (integer/string value, clamped to 1,000–50,000 characters). MindVault uses a local default of `8000` when Firebase is absent or Remote Config fetch fails. Set a published value to tune the threshold. The threshold changes a routing explanation and deferred-review behavior; it never grants cloud consent or transmits note contents.
+
+## 5. Firebase AI Logic inference modes
+
+The Firebase AI Logic hybrid Web SDK exposes `PREFER_ON_DEVICE`, `ONLY_ON_DEVICE`, `PREFER_IN_CLOUD`, and `ONLY_IN_CLOUD`. MindVault uses `ONLY_ON_DEVICE` for the Firebase local model and `ONLY_IN_CLOUD` only after capsule approval. It avoids the preference/fallback modes so sensitive content cannot be sent as an implicit fallback and the inspector can report a strict execution source.
