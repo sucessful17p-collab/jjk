@@ -11,9 +11,13 @@ import {
   Network,
   History,
   FileCheck2,
-  Sliders
+  Sliders,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import type { DeviceCapabilities } from '../../ai/capabilityResolver';
+
+type Appearance = 'light' | 'dark';
 
 interface HeaderProps {
   activeTab: string;
@@ -24,6 +28,8 @@ interface HeaderProps {
   isOnline: boolean;
   onOpenPreflight: () => void;
   onOpenCommandPalette: () => void;
+  appearance: Appearance;
+  onToggleAppearance: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -35,6 +41,8 @@ export const Header: React.FC<HeaderProps> = ({
   isOnline,
   onOpenPreflight,
   onOpenCommandPalette,
+  appearance,
+  onToggleAppearance,
 }) => {
   const tabs = [
     { id: 'capture', label: 'Capture & Memories', icon: BookOpen },
@@ -57,7 +65,7 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <span className="font-bold text-lg tracking-tight bg-gradient-to-r from-white via-slate-200 to-vault-violetLight bg-clip-text text-transparent">
+                <span className="font-bold text-lg tracking-tight text-vault-violetLight">
                   MINDVAULT
                 </span>
                 <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-vault-violet/10 border border-vault-violet/30 text-vault-violetLight">
@@ -69,6 +77,17 @@ export const Header: React.FC<HeaderProps> = ({
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={onToggleAppearance}
+            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-midnight-700 bg-midnight-850 px-2.5 py-1.5 text-xs font-medium text-slate-500 transition-colors hover:bg-midnight-800 hover:text-vault-violetLight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-violet"
+            aria-label={`Switch to ${appearance === 'light' ? 'dark' : 'light'} appearance`}
+            title={`Switch to ${appearance === 'light' ? 'dark' : 'light'} appearance`}
+          >
+            {appearance === 'light' ? <Moon className="h-3.5 w-3.5" aria-hidden="true" /> : <Sun className="h-3.5 w-3.5" aria-hidden="true" />}
+            <span className="hidden sm:inline">{appearance === 'light' ? 'Dark' : 'Light'}</span>
+          </button>
 
           {/* System & Hardware Readiness Badges */}
           <div className="hidden md:flex items-center space-x-3">

@@ -4,12 +4,72 @@
 
 :root {
   color-scheme: dark;
+  --mv-midnight-950: 9 14 26;
+  --mv-midnight-900: 14 21 36;
+  --mv-midnight-850: 20 29 48;
+  --mv-midnight-800: 27 41 64;
+  --mv-midnight-700: 43 58 87;
+  --mv-midnight-600: 61 82 117;
+  --mv-midnight-500: 83 107 146;
+  --mv-vault-violet: 118 89 217;
+  --mv-vault-violet-light: 187 170 255;
+  --mv-vault-electric: 40 107 204;
+  --mv-vault-electric-light: 142 197 255;
+  --mv-vault-emerald: 40 185 138;
+  --mv-vault-amber: 242 184 75;
+  --mv-vault-rose: 240 120 142;
+  --mv-slate-50: 245 247 252;
+  --mv-slate-100: 233 238 247;
+  --mv-slate-200: 213 222 236;
+  --mv-slate-300: 193 205 222;
+  --mv-slate-400: 165 180 200;
+  --mv-slate-500: 137 153 177;
+  --mv-slate-600: 113 129 154;
+  --mv-slate-700: 75 91 116;
+  --mv-slate-800: 44 57 78;
+  --mv-slate-900: 24 34 53;
+  --mv-slate-950: 12 20 34;
   --mindvault-violet: #7659D9;
   --mindvault-violet-light: #BBAAFF;
   --mindvault-blue: #286BCC;
   --mindvault-blue-light: #8EC5FF;
   --mindvault-rose: #F0788E;
   --mindvault-slate: #A5B4C8;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --mv-midnight-950: 242 245 247;
+  --mv-midnight-900: 255 255 255;
+  --mv-midnight-850: 248 250 251;
+  --mv-midnight-800: 235 239 242;
+  --mv-midnight-700: 217 224 229;
+  --mv-midnight-600: 184 195 204;
+  --mv-midnight-500: 119 135 148;
+  --mv-vault-violet: 17 128 119;
+  --mv-vault-violet-light: 6 105 99;
+  --mv-vault-electric: 36 104 166;
+  --mv-vault-electric-light: 17 103 97;
+  --mv-vault-emerald: 14 126 88;
+  --mv-vault-amber: 150 91 8;
+  --mv-vault-rose: 190 54 76;
+  --mv-slate-50: 13 24 32;
+  --mv-slate-100: 23 35 45;
+  --mv-slate-200: 49 64 74;
+  --mv-slate-300: 78 94 105;
+  --mv-slate-400: 91 108 119;
+  --mv-slate-500: 94 111 122;
+  --mv-slate-600: 105 119 129;
+  --mv-slate-700: 173 183 190;
+  --mv-slate-800: 212 219 223;
+  --mv-slate-900: 232 236 239;
+  --mv-slate-950: 244 246 247;
+  --mindvault-violet: #118077;
+  --mindvault-violet-light: #066963;
+  --mindvault-blue: #2468A6;
+  --mindvault-blue-light: #116761;
+  --mindvault-rose: #BE364C;
+  --mindvault-slate: #5C6D7A;
 }
 
 @layer base {
@@ -26,8 +86,34 @@
 }
 
 .vault-canvas {
-  background-image: radial-gradient(ellipse at 12% 0%, rgba(118, 89, 217, 0.08), transparent 38%),
-    radial-gradient(ellipse at 92% 18%, rgba(40, 107, 204, 0.07), transparent 34%);
+  background-image: radial-gradient(ellipse at 12% 0%, color-mix(in srgb, var(--mindvault-violet) 8%, transparent), transparent 38%),
+    radial-gradient(ellipse at 92% 18%, color-mix(in srgb, var(--mindvault-blue) 7%, transparent), transparent 34%);
+}
+
+:root[data-theme="light"] .text-white {
+  color: #17232C !important;
+}
+
+:root[data-theme="light"] .bg-vault-violet.text-white,
+:root[data-theme="light"] .bg-vault-electric.text-white,
+:root[data-theme="light"] .bg-emerald-600.text-white,
+:root[data-theme="light"] .bg-gradient-to-r.text-white,
+:root[data-theme="light"] .bg-gradient-to-tr .text-white {
+  color: #FFFFFF !important;
+}
+
+:root[data-theme="light"] .from-white {
+  --tw-gradient-from: #17232C var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(23 35 44 / 0%) var(--tw-gradient-to-position);
+}
+
+:root[data-theme="light"] ::selection {
+  background: rgba(17, 128, 119, 0.24);
+  color: #17232C;
+}
+
+:root[data-theme="light"] .hover\:text-white:hover {
+  color: #17232C !important;
 }
 
 @keyframes spotlight-reveal {
@@ -71,12 +157,12 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0E1524;
+  background: rgb(var(--mv-midnight-900));
 }
 ::-webkit-scrollbar-thumb {
-  background: #3D5275;
+  background: rgb(var(--mv-midnight-600));
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #536B92;
+  background: rgb(var(--mv-midnight-500));
 }

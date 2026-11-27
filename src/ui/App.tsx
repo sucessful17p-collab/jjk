@@ -19,6 +19,16 @@ import { ModelPreflightModal } from './components/ModelPreflightModal';
 import { CommandPalette } from './components/CommandPalette';
 import type { VaultMetadata, Memory } from '../types';
 
+type Appearance = 'light' | 'dark';
+
+function getSavedAppearance(): Appearance {
+  try {
+    return window.localStorage.getItem('mindvault-appearance') === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
 export const App: React.FC = () => {
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [hasExistingVault, setHasExistingVault] = useState(false);
@@ -30,6 +40,16 @@ export const App: React.FC = () => {
   const [focalMemoryForTrail, setFocalMemoryForTrail] = useState<Memory | null>(null);
   const [isPreflightOpen, setIsPreflightOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [appearance, setAppearance] = useState<Appearance>(getSavedAppearance);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = appearance;
+    try {
+      window.localStorage.setItem('mindvault-appearance', appearance);
+    } catch {
+      // Theme remains active for this session when storage is unavailable.
+    }
+  }, [appearance]);
 
   // Global keyboard shortcuts (Ctrl+K or Cmd+K)
   useEffect(() => {
@@ -148,6 +168,8 @@ export const App: React.FC = () => {
         isOnline={isOnline}
         onOpenPreflight={() => setIsPreflightOpen(true)}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+        appearance={appearance}
+        onToggleAppearance={() => setAppearance(current => current === 'light' ? 'dark' : 'light')}
       />
 
       <ModelPreflightModal
