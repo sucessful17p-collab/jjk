@@ -7,6 +7,10 @@ export default defineConfig({
     port: 5173,
     host: true,
   },
+  preview: {
+    host: true,
+    allowedHosts: ['jjk-4ice.onrender.com'],
+  },
   define: {
     // Prevent environment crashes in browser
     'process.env': {}
