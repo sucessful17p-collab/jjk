@@ -16,6 +16,16 @@ interface Props {
 }
 
 const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
+const FACE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
+function describeStartupError(error: unknown): string {
+  if (error instanceof Error) return `${error.name}: ${error.message || '(no error message)'}`;
+  if (typeof error === 'string') return error;
+  if (error && typeof error === 'object') {
+    try { return JSON.stringify(error); } catch { /* fall through */ }
+  }
+  return String(error);
+}
 
 export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, onStatus, onActiveChange }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -89,10 +99,18 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
       startupStage = 'downloading MediaPipe WebAssembly runtime';
       const vision = await visionRuntime.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm');
       if (stoppedRef.current) { startingRef.current = false; return; }
-      startupStage = 'downloading or initializing the face model';
+      startupStage = 'downloading the face model';
+      setStatus('Downloading face model from Google…');
+      const modelResponse = await fetch(FACE_MODEL_URL, { mode: 'cors', credentials: 'omit' });
+      if (!modelResponse.ok) throw new Error(`Face model download returned HTTP ${modelResponse.status}. Check access to storage.googleapis.com.`);
+      const modelBuffer = new Uint8Array(await modelResponse.arrayBuffer());
+      if (modelBuffer.byteLength === 0) throw new Error('Face model download returned an empty file.');
+      if (stoppedRef.current) { startingRef.current = false; return; }
+      startupStage = 'initializing the MediaPipe face model';
+      setStatus(`Face model downloaded (${Math.round(modelBuffer.byteLength / 1024)} KB); initializing local tracking…`);
       const detector = await visionRuntime.FaceLandmarker.createFromOptions(vision, {
         baseOptions: {
-          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+          modelAssetBuffer: modelBuffer,
           delegate: 'CPU',
         },
         runningMode: 'VIDEO',
@@ -161,10 +179,10 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
       startingRef.current = false;
       setStatus('Hands-free pointer active. Move your head; dwell 1.4 seconds to select.');
     } catch (error) {
+      console.error('Hands-free pointer startup failed.', { stage: startupStage, error });
       stop();
       startingRef.current = false;
       const errorName = typeof error === 'object' && error !== null && 'name' in error ? String(error.name) : '';
-      const errorMessage = typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : '';
       const reason = errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError'
         ? 'Camera permission was denied. Allow camera access for this site in the browser, reload, and try again.'
         : errorName === 'NotFoundError'
@@ -175,9 +193,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               ? 'The camera cannot satisfy the requested video settings. Try another camera.'
               : errorName === 'SecurityError'
                 ? 'Camera access is blocked by browser security. Open MindVault over HTTPS and check site permissions.'
-                : errorMessage
-                  ? `Could not start local camera tracking while ${startupStage}: ${errorMessage}`
-                  : `Could not start local camera tracking while ${startupStage}. Check camera permission and connection, then try again.`;
+                : `Could not start local camera tracking while ${startupStage}: ${describeStartupError(error)}`;
       setStatus(reason);
     }
   };
