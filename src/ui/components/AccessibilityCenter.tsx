@@ -40,7 +40,7 @@ export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreference
       </fieldset>
     </section>
 
-    <section className="rounded-2xl border border-cyan-300/20 bg-midnight-900 p-5 shadow-xl" aria-labelledby="head-pointer-title">
+    <section className="head-pointer-section rounded-2xl border border-cyan-300/20 bg-midnight-900 p-5 shadow-xl" aria-labelledby="head-pointer-title">
       <div className="flex flex-wrap items-center gap-2 text-cyan-100"><MousePointer2 className="h-4 w-4"/><h3 id="head-pointer-title" className="text-sm font-semibold">Optional head pointer</h3><span className="ml-auto rounded-full border border-cyan-300/25 px-2 py-1 text-[10px]">MediaPipe Face Landmarker · on-device</span></div>
       <p className="mt-2 max-w-3xl text-xs leading-relaxed text-slate-300">Move your head to move a pointer. Hold it over a control for 1.4 seconds to select. No face identity is created and no camera frames are uploaded or recorded. The first start downloads the MediaPipe vision runtime and model from Google-hosted endpoints; camera access begins only after you press Start and approve the browser prompt. Use HTTPS or localhost.</p>
       <div className="mt-4 flex flex-wrap items-center gap-2">

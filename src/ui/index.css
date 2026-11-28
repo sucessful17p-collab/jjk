@@ -330,6 +330,17 @@
   color: #17232C !important;
 }
 
+:root[data-theme="light"] .head-pointer-section {
+  background-color: #ffffff !important;
+  border-color: #94a3b8 !important;
+}
+:root[data-theme="light"] .head-pointer-section .text-cyan-100 { color: #155e75 !important; }
+:root[data-theme="light"] .head-pointer-section .text-slate-200,
+:root[data-theme="light"] .head-pointer-section .text-slate-300,
+:root[data-theme="light"] .head-pointer-section .text-slate-400 { color: #334155 !important; }
+:root[data-theme="light"] .head-pointer-section .text-amber-100 { color: #713f12 !important; }
+:root[data-theme="light"] .head-pointer-section [class*="border-cyan-300"] { border-color: #0e7490 !important; }
+
 @keyframes spotlight-reveal {
   from { opacity: 0; transform: translateY(12px) scale(0.99); }
   to { opacity: 1; transform: translateY(0) scale(1); }

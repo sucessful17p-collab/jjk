@@ -67,7 +67,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     if (runningRef.current || startingRef.current) return;
     startingRef.current = true;
     stoppedRef.current = false;
-    stoppedRef.current = false;
+    let startupStage = 'requesting camera permission';
     setStatus('Requesting camera permission…');
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera access requires a secure HTTPS connection in a supported browser.');
@@ -79,13 +79,17 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
       const video = videoRef.current;
       if (!video) throw new Error('Camera preview is unavailable.');
       video.srcObject = stream;
+      startupStage = 'starting camera preview';
       await video.play();
 
+      startupStage = 'loading MediaPipe JavaScript';
       setStatus('Loading MediaPipe vision runtime and face model…');
       const visionRuntime = await import('@mediapipe/tasks-vision');
       if (stoppedRef.current) { startingRef.current = false; return; }
+      startupStage = 'downloading MediaPipe WebAssembly runtime';
       const vision = await visionRuntime.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm');
       if (stoppedRef.current) { startingRef.current = false; return; }
+      startupStage = 'downloading or initializing the face model';
       const detector = await visionRuntime.FaceLandmarker.createFromOptions(vision, {
         baseOptions: {
           modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
@@ -159,7 +163,21 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     } catch (error) {
       stop();
       startingRef.current = false;
-      const reason = error instanceof Error ? error.message : 'Could not start local camera tracking.';
+      const errorName = typeof error === 'object' && error !== null && 'name' in error ? String(error.name) : '';
+      const errorMessage = typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : '';
+      const reason = errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError'
+        ? 'Camera permission was denied. Allow camera access for this site in the browser, reload, and try again.'
+        : errorName === 'NotFoundError'
+          ? 'No camera was found. Connect or enable a webcam, then try again.'
+          : errorName === 'NotReadableError' || errorName === 'TrackStartError'
+            ? 'The camera is busy or unavailable. Close other camera apps or tabs and try again.'
+            : errorName === 'OverconstrainedError'
+              ? 'The camera cannot satisfy the requested video settings. Try another camera.'
+              : errorName === 'SecurityError'
+                ? 'Camera access is blocked by browser security. Open MindVault over HTTPS and check site permissions.'
+                : errorMessage
+                  ? `Could not start local camera tracking while ${startupStage}: ${errorMessage}`
+                  : `Could not start local camera tracking while ${startupStage}. Check camera permission and connection, then try again.`;
       setStatus(reason);
     }
   };
