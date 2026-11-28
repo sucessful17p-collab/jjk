@@ -16,10 +16,10 @@ MindVault is engineered under the premise that user knowledge must remain privat
 
 The application enforces a rigorous CSP:
 ```http
-Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline' https://apis.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.firebaseio.com https://*.googleapis.com https://identitytoolkit.googleapis.com; img-src 'self' data: blob:;
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline' https://apis.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.firebaseio.com https://*.googleapis.com https://identitytoolkit.googleapis.com https://storage.googleapis.com https://cdn.jsdelivr.net; img-src 'self' data: blob:;
 ```
 - **firebase-js-sdk-policy:** Permits official Firebase JS SDK 13.x/11.x execution within trusted type domains.
-- **connect-src:** Restricts outbound connections strictly to authorized Google/Firebase API endpoints.
+- **connect-src:** Restricts outbound connections to Google/Firebase APIs and the pinned jsDelivr host used to download MediaPipe WASM. Camera frames are processed locally and are not sent to those hosts.
 
 ---
 

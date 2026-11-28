@@ -33,6 +33,16 @@ export class AuditLogger {
     }
   }
 
+  public static async getAllEvents(): Promise<AuditEvent[]> {
+    try {
+      const events = await db.auditEvents.toArray();
+      return events.sort((a, b) => b.startTime - a.startTime);
+    } catch (err) {
+      console.error('Failed to retrieve audit events', err);
+      return [];
+    }
+  }
+
   /**
    * Clears audit history.
    */

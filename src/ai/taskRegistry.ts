@@ -7,7 +7,8 @@ export type TaskType =
   | 'EXTRACT_ACTION_ITEMS'
   | 'SUGGEST_TITLE'
   | 'SYNTHESIZE_MEMORIES'
-  | 'ANSWER_QUESTION';
+  | 'ANSWER_QUESTION'
+  | 'SECOND_OPINION';
 
 export interface TaskDefinition {
   type: TaskType;
@@ -77,6 +78,17 @@ export const AnswerQuestionOutputSchema = z.object({
   confidenceExplanation: z.string().optional(),
 });
 
+export const SecondOpinionInputSchema = z.object({
+  question: z.string().min(1).max(2000),
+  contextExcerpts: z.array(z.string()).min(1).max(8),
+});
+export const SecondOpinionClaimSchema = z.object({
+  text: z.string().min(1).max(1000),
+  quote: z.string().min(1).max(2000),
+  noteId: z.string().min(1),
+}).strict();
+export const SecondOpinionOutputSchema = z.object({ claims: z.array(SecondOpinionClaimSchema).min(1).max(12) }).strict();
+
 export const TASK_REGISTRY: Record<TaskType, TaskDefinition> = {
   SUMMARIZE_NOTE: {
     type: 'SUMMARIZE_NOTE',
@@ -137,5 +149,15 @@ export const TASK_REGISTRY: Record<TaskType, TaskDefinition> = {
     defaultMode: 'LOCAL_THEN_ASK',
     inputSchema: AnswerQuestionInputSchema,
     outputSchema: AnswerQuestionOutputSchema,
+  },
+  SECOND_OPINION: {
+    type: 'SECOND_OPINION',
+    description: 'Provide source-linked cloud claims for an approved private capsule',
+    supportsLocal: false,
+    supportsCloud: true,
+    requiresCapsule: true,
+    defaultMode: 'CLOUD_AFTER_APPROVAL',
+    inputSchema: SecondOpinionInputSchema,
+    outputSchema: SecondOpinionOutputSchema,
   },
 };

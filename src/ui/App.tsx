@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { db } from '../db/database';
 import { vault } from '../crypto/vault';
 import { memoryRepo } from '../db/memoryRepo';
@@ -21,8 +21,26 @@ import { ModelPreflightModal } from './components/ModelPreflightModal';
 import { CommandPalette } from './components/CommandPalette';
 import type { VaultMetadata, Memory } from '../types';
 import { refreshRoutingConfig } from '../config/routingConfig';
+import { AuditLogger } from '../audit/auditLogger';
+import { aggregateHybridLedger, formatByteCount } from '../audit/hybridLedger';
+import { AccessibilityCenter, type AccessibilityPreferences } from './components/AccessibilityCenter';
+import { HandsFreeController, type HandsFreeControllerHandle } from './components/HandsFreeController';
 
 type Appearance = 'light' | 'dark';
+const ACCESSIBILITY_DEFAULTS: AccessibilityPreferences = { textScale: 'standard', highContrast: false, reduceMotion: false, dwellEnabled: true };
+
+function loadAccessibilityPreferences(): AccessibilityPreferences {
+  try {
+    const value = JSON.parse(window.localStorage.getItem('mindvault-accessibility') || 'null');
+    if (!value || !['standard', 'large', 'largest'].includes(value.textScale)) return ACCESSIBILITY_DEFAULTS;
+    return {
+      textScale: value.textScale,
+      highContrast: value.highContrast === true,
+      reduceMotion: value.reduceMotion === true,
+      dwellEnabled: value.dwellEnabled !== false,
+    };
+  } catch { return ACCESSIBILITY_DEFAULTS; }
+}
 
 function getSavedAppearance(): Appearance {
   try {
@@ -45,6 +63,17 @@ export const App: React.FC = () => {
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [appearance, setAppearance] = useState<Appearance>(getSavedAppearance);
   const [enrichmentMemoryIds, setEnrichmentMemoryIds] = useState<string[]>([]);
+  const [sessionStartedAt] = useState(() => Date.now());
+  const [sessionBytesSent, setSessionBytesSent] = useState<number | null>(null);
+  const [accessibilityPreferences, setAccessibilityPreferences] = useState<AccessibilityPreferences>(loadAccessibilityPreferences);
+  const [headPointerActive, setHeadPointerActive] = useState(false);
+  const [headPointerStatus, setHeadPointerStatus] = useState('Camera is off. Nothing is being tracked.');
+  const headPointerRef = useRef<HandsFreeControllerHandle>(null);
+
+  const handleAccessibilityChange = (next: AccessibilityPreferences) => {
+    setAccessibilityPreferences(next);
+    try { window.localStorage.setItem('mindvault-accessibility', JSON.stringify(next)); } catch { /* settings remain active for this session */ }
+  };
 
   useEffect(() => {
     document.documentElement.dataset.theme = appearance;
@@ -54,6 +83,12 @@ export const App: React.FC = () => {
       // Theme remains active for this session when storage is unavailable.
     }
   }, [appearance]);
+
+  useEffect(() => {
+    document.documentElement.dataset.textScale = accessibilityPreferences.textScale;
+    document.documentElement.dataset.highContrast = String(accessibilityPreferences.highContrast);
+    document.documentElement.dataset.reduceMotion = String(accessibilityPreferences.reduceMotion);
+  }, [accessibilityPreferences]);
 
   // Global keyboard shortcuts (Ctrl+K or Cmd+K)
   useEffect(() => {
@@ -78,6 +113,18 @@ export const App: React.FC = () => {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isUnlocked) { setSessionBytesSent(null); return; }
+    let active = true;
+    const refreshSessionLedger = async () => {
+      const events = await AuditLogger.getAllEvents();
+      if (active) setSessionBytesSent(aggregateHybridLedger(events, memories, sessionStartedAt).sessionBytesSent);
+    };
+    void refreshSessionLedger();
+    const timer = window.setInterval(() => void refreshSessionLedger(), 2000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [isUnlocked, memories, sessionStartedAt]);
 
   // Inspect existing vault and capabilities on mount
   useEffect(() => {
@@ -196,7 +243,16 @@ export const App: React.FC = () => {
         }}
       />
 
+      {isUnlocked && <HandsFreeController
+        ref={headPointerRef}
+        active={headPointerActive}
+        dwellEnabled={accessibilityPreferences.dwellEnabled}
+        onStatus={setHeadPointerStatus}
+        onActiveChange={setHeadPointerActive}
+      />}
+
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {isUnlocked && <div className="mb-4 flex justify-end"><div role="status" aria-live="polite" aria-label="Data transferred off this device this session" className="rounded-full border border-vault-electric/20 bg-midnight-900 px-3 py-1.5 text-[10px] font-mono text-slate-300">{sessionBytesSent === null ? 'Checking transfer ledger…' : `${formatByteCount(sessionBytesSent)} sent off this device this session`}</div></div>}
         {!isUnlocked ? (
           <VaultUnlock
             hasExistingVault={hasExistingVault}
@@ -265,6 +321,16 @@ export const App: React.FC = () => {
                 }}
               />
             )}
+
+            {activeTab === 'accessibility' && <AccessibilityCenter
+              preferences={accessibilityPreferences}
+              onPreferencesChange={handleAccessibilityChange}
+              headPointerActive={headPointerActive}
+              headPointerStatus={headPointerStatus}
+              onStartPointer={() => void headPointerRef.current?.start()}
+              onStopPointer={() => headPointerRef.current?.stop()}
+              onCalibratePointer={() => headPointerRef.current?.calibrate()}
+            />}
 
             {activeTab === 'demo' && (
               <DemoSuite

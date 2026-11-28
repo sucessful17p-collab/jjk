@@ -12,9 +12,17 @@ import {
 import { memoryRepo } from '../../db/memoryRepo';
 import { db } from '../../db/database';
 import { getRoutingThreshold } from '../../config/routingConfig';
+import { hasSensitiveIndicators } from '../../ai/privacyRouter';
 import { searchIndex } from '../../search/indexer';
 import { HybridRouter } from '../../ai/hybridRouter';
 import type { Memory } from '../../types';
+
+function inferenceLabel(source: import('../../types').InferenceSource): string {
+  if (source === 'SDK_REPORTED_ON_DEVICE') return 'SDK_REPORTED_ON_DEVICE';
+  if (source === 'SDK_REPORTED_IN_CLOUD') return 'SDK_REPORTED_IN_CLOUD';
+  if (source === 'STRICT_ROUTE_SUCCESS') return 'Offline rule processor';
+  return 'Local execution · SDK source unreported';
+}
 
 interface SmartCaptureProps {
   onMemoryCreated: (mem: Memory) => void;
@@ -30,6 +38,8 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
   const [studySummary, setStudySummary] = useState<string | null>(null);
   const [actionItems, setActionItems] = useState<string[]>([]);
+  const [markLocalOnly, setMarkLocalOnly] = useState(false);
+  const sensitiveDetected = hasSensitiveIndicators(`${title}\n${content}`);
   const relatedMemories = useMemo(() => {
     const query = `${title} ${content}`.trim();
     if (query.length < 28) return [];
@@ -56,7 +66,7 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
     const finalTitle = title.trim() || content.trim().slice(0, 45) + (content.length > 45 ? '...' : '');
 
     try {
-      const memory = await memoryRepo.createMemory(finalTitle, content.trim(), tags);
+      const memory = await memoryRepo.createMemory(finalTitle, content.trim(), tags, markLocalOnly || sensitiveDetected);
       if (content.trim().length > getRoutingThreshold().maxOnDeviceChars) {
         await db.deferredEnrichment.put({ memoryId: memory.id, queuedAt: Date.now(), state: navigator.onLine ? 'READY_FOR_REVIEW' : 'WAITING_FOR_CONNECTION' });
       }
@@ -66,6 +76,7 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
       setTitle('');
       setContent('');
       setTags([]);
+      setMarkLocalOnly(false);
       setSaveSuccessMsg('Saved. You can return to this thought whenever you need it.');
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err: any) {
@@ -86,7 +97,7 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
       });
       if (res.success && res.data?.suggestedTitle) {
         setTitle(res.data.suggestedTitle);
-        setAiMessage(`${res.source === 'SDK_REPORTED_IN_CLOUD' ? 'Cloud' : res.source === 'SDK_REPORTED_ON_DEVICE' ? 'On-device model' : 'Offline rule helper'} · ${res.durationMs}ms · ${res.routeReason || 'Local-first privacy route'}`);
+        setAiMessage(`${inferenceLabel(res.source)} · ${res.durationMs}ms · ${res.routeReason || 'Local-first privacy route'}`);
       }
     } catch (err) {
       setAiMessage('Could not generate title locally.');
@@ -109,7 +120,7 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
       if (res.success && res.data?.tags) {
         const merged = Array.from(new Set([...tags, ...res.data.tags]));
         setTags(merged);
-        setAiMessage(`Extracted ${res.data.tags.length} tags · ${res.source === 'SDK_REPORTED_ON_DEVICE' ? 'On-device model' : 'Offline rule helper'} · ${res.durationMs}ms · ${res.routeReason || 'Local-first privacy route'}`);
+        setAiMessage(`Extracted ${res.data.tags.length} tags · ${inferenceLabel(res.source)} · ${res.durationMs}ms · ${res.routeReason || 'Local-first privacy route'}`);
       }
     } catch (err) {
       setAiMessage('Local tag extraction failed.');
@@ -131,8 +142,8 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
       if (summary.success && summary.data) setStudySummary(summary.data.summary);
       if (actions.success && actions.data) setActionItems(actions.data.actionItems);
       const outputs = [summary, actions].filter(result => result.success);
-      const localModels = outputs.every(result => result.source === 'SDK_REPORTED_ON_DEVICE');
-      setAiMessage(`${localModels ? 'On-device model' : 'Local/offline processing'} · ${Math.max(...outputs.map(result => result.durationMs), 0)}ms · Notes are never uploaded by these tools.`);
+      const labels = [...new Set(outputs.map(result => inferenceLabel(result.source)))].join(' + ');
+      setAiMessage(`${labels || 'Local processing'} · ${Math.max(...outputs.map(result => result.durationMs), 0)}ms · Notes are never uploaded by these tools.`);
     } finally {
       setIsProcessingAI(false);
     }
@@ -161,6 +172,11 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
             className="w-full px-3.5 py-2 rounded-xl bg-midnight-950 border border-midnight-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-vault-violet"
           />
         </div>
+
+        <label className="flex items-start gap-2 rounded-lg border border-midnight-800 bg-midnight-950/60 px-3 py-2 text-[11px] text-slate-400">
+          <input type="checkbox" checked={markLocalOnly || sensitiveDetected} disabled={sensitiveDetected} onChange={e => setMarkLocalOnly(e.target.checked)} className="mt-0.5 accent-vault-violet" aria-label="Keep this note local-only" />
+          <span><strong className="text-slate-200">Keep local-only.</strong> {sensitiveDetected ? 'Sensitive-content indicators were detected; this note will be marked local-only automatically.' : 'This note will be blocked from every cloud capsule.'}</span>
+        </label>
 
         <div>
           <textarea

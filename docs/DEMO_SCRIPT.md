@@ -3,6 +3,22 @@
 **Audience:** Technical evaluators, hackathon judges, security auditors  
 **Goal:** Prove the central MINDVAULT promise in a reproducible 5-minute walkthrough.
 
+## 2:30 Hybrid Trust Panel video script
+
+**0:00–0:25 — Capture offline.** Turn on airplane mode. Create an exam-prep note and run **Study Tools (Local)**. Say: “The note is encrypted in this browser. This result is labeled from the actual available route; no cloud fallback is attempted.”
+
+**0:25–0:50 — Ask locally first.** Open **Receipts & Recall**, ask a question about a saved note, and show the local answer with its quote, offsets, and hash. Say: “This is the local-first answer. The source quote can be checked in the note.”
+
+**0:50–1:15 — Review the capsule.** Restore connectivity. Choose **Prepare reviewed capsule**, inspect every excerpt, remove or edit one if needed, and show the SHA-256 digest. Say: “Nothing is sent until I approve these excerpts.”
+
+**1:15–1:40 — Get the cloud second opinion.** Approve the capsule and request the second opinion. Show the local and cloud columns together. Point to the verified count, exact offsets/hash, and any rose-highlighted **Not backed by your notes** claim. Say: “A valid JSON response is not automatically treated as truth; each quote is checked against the approved excerpt.”
+
+**1:40–2:05 — Inspect the ledger.** Open **Privacy & Audit** and show actual observed SDK source counts, route medians, capsule excerpt count, and bytes. Return to the main view and show the current-session bytes badge. If StudyFlow memories are loaded, point out the explicit demo-data label. Never type or narrate fabricated metrics; if there are no cloud events, show the zero/empty values as observed.
+
+**2:05–2:30 — Prove tamper protection.** Open **Context Capsule**, approve a draft, enable **Simulate Post-Approval Payload Modification**, and attempt the request. Show CapsuleGuard rejecting it before App Check or model invocation. Finish: “Local answers remain available when cloud is unconfigured or blocked; cloud is an explicit, auditable second opinion.”
+
+**Recording note:** The live Firebase step requires a configured project, registered App Check attestation, and enabled AI Logic. If those are not available, keep the cloud panel in its disabled state and do not stage a synthetic cloud response. The tamper demonstration can still be shown locally.
+
 ---
 
 ## Step 1: Initialize Vault & Offline Verification
@@ -18,7 +34,6 @@
 1. Navigate to the **Demo Suite** tab.
 2. Click **Reset & Seed StudyFlow (10 Memories)**.
 
-3. Observe progress indicators as 10 memories and verified relationships are envelope-encrypted with AES-256-GCM and indexed into memory.
 3. Observe progress indicators as 10 memories and verified relationships are envelope-encrypted with AES-256-GCM and indexed into memory.
 4. Return to **Smart Capture** and begin a thought related to one seeded memory. Inspect the local related-thought matches, snippets, and matched terms before saving.
 

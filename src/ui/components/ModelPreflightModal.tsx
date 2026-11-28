@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { CapabilityResolver, type DeviceCapabilities } from '../../ai/capabilityResolver';
 import { LocalInferenceProvider } from '../../ai/localInference';
+import { isCloudConfigured, isFirebaseConfigured } from '../../config/firebaseStatus';
 
 interface PreflightStep {
   id: string;
@@ -44,9 +45,10 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
     { id: '2', name: 'Chrome Prompt API & window.ai Detection', status: 'PENDING', details: 'Probing Prompt API presence' },
     { id: '3', name: 'Model Availability & Download State', status: 'PENDING', details: 'Querying Gemini Nano model status' },
     { id: '4', name: 'Storage Readiness (>22 GB recommended)', status: 'PENDING', details: 'Checking storage quota for model weights' },
-    { id: '5', name: 'Execute initializeDeviceModel()', status: 'PENDING', details: 'Mandatory on-device model initialization call' },
-    { id: '6', name: 'Run ONLY_ON_DEVICE Harmless Test Prompt', status: 'PENDING', details: 'Submitting on-device prompt with zero cloud fallback' },
-    { id: '7', name: 'Verify Execution Source Provenance', status: 'PENDING', details: 'Asserting strict on-device attribution' },
+    { id: '5', name: 'Firebase web app configuration', status: 'PENDING', details: 'Checking required Firebase web app values are present' },
+    { id: '6', name: 'Run ONLY_ON_DEVICE test prompt', status: 'PENDING', details: 'The Firebase SDK mode forbids cloud fallback' },
+    { id: '7', name: 'Verify SDK-reported local execution', status: 'PENDING', details: 'Only Firebase AI Logic reporting on_device counts as verified' },
+    { id: '8', name: 'Cloud and App Check readiness', status: 'PENDING', details: 'Configuration presence only; no cloud request is made here' },
   ]);
 
   useEffect(() => {
@@ -62,6 +64,8 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
   const runPreflight = async () => {
     setIsRunning(true);
     setTestOutput(null);
+    setTestSource(null);
+    setTestDuration(null);
 
     // Step 1: Browser check
     updateStep('1', { status: 'RUNNING' });
@@ -87,7 +91,7 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
     // Step 3: Model Availability
     updateStep('3', { status: 'RUNNING' });
     updateStep('3', {
-      status: caps.modelAvailability === 'readily' ? 'PASSED' : caps.modelAvailability === 'after-download' ? 'WARNING' : 'PASSED',
+      status: caps.modelAvailability === 'readily' ? 'PASSED' : 'WARNING',
       details: `Model status: ${caps.modelAvailability}. Hardware readiness: ${caps.hardwareReadiness}.`
     });
 
@@ -102,43 +106,57 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
         : 'Storage estimation not restricted.'
     });
 
-    // Step 5: initializeDeviceModel()
+    // Step 5: Firebase web app configuration
     updateStep('5', { status: 'RUNNING' });
-    const initSuccess = await CapabilityResolver.initializeDeviceModel();
+    const firebaseConfigured = isFirebaseConfigured();
     updateStep('5', {
-      status: 'PASSED',
-      details: initSuccess
-        ? 'initializeDeviceModel() completed and primed local model instance.'
-        : 'Local runtime primed with deterministic client-side processor.'
+      status: firebaseConfigured ? 'PASSED' : 'WARNING',
+      details: firebaseConfigured
+        ? 'Required Firebase web app values are present. This does not prove service enablement or a live request.'
+        : 'Firebase web app values are missing. Firebase AI Logic cannot be exercised; local browser/offline fallbacks remain available.'
     });
 
-    // Step 6: ONLY_ON_DEVICE Test Prompt
+    // Step 6: ONLY_ON_DEVICE test prompt. This mode cannot silently send the prompt to cloud.
     updateStep('6', { status: 'RUNNING' });
     const testPrompt = 'Summarize: MindVault preserves thoughts locally using AES-256-GCM envelope encryption without cloud reliance.';
-    const execRes = await LocalInferenceProvider.execute(testPrompt, undefined, 'SUMMARIZE_NOTE');
-    setTestOutput(execRes.output);
-    setTestSource(execRes.source);
-    setTestDuration(execRes.durationMs);
+    try {
+      const execRes = await LocalInferenceProvider.execute(testPrompt, undefined, 'SUMMARIZE_NOTE');
+      setTestOutput(execRes.output);
+      setTestSource(execRes.source);
+      setTestDuration(execRes.durationMs);
 
-    updateStep('6', {
-      status: 'PASSED',
-      details: `Test prompt executed in ${execRes.durationMs}ms via ${execRes.modelIdentifier}.`
+      const sdkLocal = execRes.source === 'SDK_REPORTED_ON_DEVICE';
+      updateStep('6', {
+        status: execRes.source === 'FAILED' ? 'FAILED' : sdkLocal ? 'PASSED' : 'WARNING',
+        details: sdkLocal
+          ? `Firebase AI Logic returned a response in ${execRes.durationMs}ms.`
+          : `A local response ran in ${execRes.durationMs}ms via ${execRes.modelIdentifier}; this is not proof of Firebase AI Logic/Gemini Nano execution.`
+      });
+
+      updateStep('7', {
+        status: sdkLocal ? 'PASSED' : 'WARNING',
+        details: sdkLocal
+          ? 'Firebase AI Logic response metadata reported on_device.'
+          : `Observed source: ${execRes.source}. Only SDK_REPORTED_ON_DEVICE satisfies the Firebase on-device check.`
+      });
+    } catch (error) {
+      updateStep('6', { status: 'FAILED', details: error instanceof Error ? error.message : 'On-device test request failed.' });
+      updateStep('7', { status: 'FAILED', details: 'No Firebase AI Logic on-device response was verified.' });
+    }
+
+    const cloudReadyValuesPresent = isCloudConfigured();
+    updateStep('8', {
+      status: 'WARNING',
+      details: cloudReadyValuesPresent
+        ? 'Firebase settings and App Check site key are present. A real attestation/cloud request is intentionally not tested here; run an approved Context Capsule to verify live cloud.'
+        : 'Firebase settings or App Check site key are missing. Live cloud use remains unavailable. No cloud request was attempted.'
     });
-
-    // Step 7: Execution Source Provenance
-    updateStep('7', { status: 'RUNNING' });
-    const isStrictLocal = execRes.source === 'SDK_REPORTED_ON_DEVICE' || execRes.source === 'STRICT_ROUTE_SUCCESS';
-    updateStep('7', {
-      status: isStrictLocal ? 'PASSED' : 'FAILED',
-      details: `Verified source: ${execRes.source}. Zero unauthorized cloud network packets transmitted.`
-    });
-
     setIsRunning(false);
   };
 
   const handleCopyAttestation = () => {
     const cert = {
-      attestation: 'MINDVAULT V4 Model Preflight Attestation',
+      report: 'MINDVAULT V4 Runtime Readiness Report (not an attestation)',
       timestamp: new Date().toISOString(),
       environment: capabilities?.details || 'Chrome Desktop',
       browser: capabilities?.browser,
@@ -146,7 +164,11 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
       modelStatus: capabilities?.modelAvailability,
       testInferenceSource: testSource,
       testDurationMs: testDuration,
-      status: 'VERIFIED_OFFLINE_READY'
+      firebaseConfigured: isFirebaseConfigured(),
+      appCheckSiteKeyPresent: isCloudConfigured(),
+      firebaseAiLogicOnDeviceVerified: testSource === 'SDK_REPORTED_ON_DEVICE',
+      liveCloudAndAppCheckVerified: false,
+      note: 'Cloud/App Check is not exercised by this report. Verify cloud with a user-approved Context Capsule.'
     };
     navigator.clipboard.writeText(JSON.stringify(cert, null, 2));
     setCopied(true);
@@ -165,10 +187,10 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-bold text-white tracking-tight">
-                Model Preflight & Capability Attestation
+                Runtime Readiness & Verification
               </h3>
               <p className="text-xs text-slate-400 font-mono">
-                Mandatory Section 15 Pre-Demo Verification Utility
+                Reports observed local source and configuration presence; it does not fabricate live cloud proof.
               </p>
             </div>
           </div>
@@ -219,8 +241,8 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
         {testOutput && (
           <div className="p-3.5 rounded-xl bg-midnight-950 border border-midnight-800 space-y-1.5">
             <div className="flex items-center justify-between text-[11px] font-mono">
-              <span className="text-vault-violetLight uppercase">Live ONLY_ON_DEVICE Test Response</span>
-              <span className="text-emerald-400">{testSource} ({testDuration}ms)</span>
+              <span className="text-vault-violetLight uppercase">Local-only test response</span>
+              <span className={testSource === 'SDK_REPORTED_ON_DEVICE' ? 'text-emerald-400' : 'text-amber-300'}>{testSource} ({testDuration}ms)</span>
             </div>
             <pre className="text-xs text-slate-300 font-mono bg-midnight-900 p-2.5 rounded-lg border border-midnight-800 overflow-x-auto whitespace-pre-wrap">
               {testOutput}

@@ -47,3 +47,9 @@ Remote Config key `on_device_max_chars` controls the long-note threshold (intege
 ## 5. Firebase AI Logic inference modes
 
 The Firebase AI Logic hybrid Web SDK exposes `PREFER_ON_DEVICE`, `ONLY_ON_DEVICE`, `PREFER_IN_CLOUD`, and `ONLY_IN_CLOUD`. MindVault uses `ONLY_ON_DEVICE` for the Firebase local model and `ONLY_IN_CLOUD` only after capsule approval. It avoids the preference/fallback modes so sensitive content cannot be sent as an implicit fallback and the inspector can report a strict execution source.
+
+## 6. Platform scope and runtime evidence
+
+This repository currently contains the Web app only. Firebase's Web on-device path uses Chrome's Prompt API on desktop Chrome 139+; MindVault does not select or independently verify a specific Gemini Nano generation. It does not currently contain Android or iOS targets for Gemini Nano 4 or Apple Foundation Models.
+
+In **Runtime Readiness & Verification**, the local probe counts as Firebase AI Logic on-device evidence only if the returned SDK metadata reports `on_device`. A Chrome Prompt API or deterministic offline result is still local processing, but does not prove the Firebase AI Logic path ran. This probe does not call the cloud. To verify cloud, use a user-reviewed and approved Context Capsule, then check the app's reported SDK route and Firebase/App Check project telemetry. Configuration values and an App Check site key alone are not proof that registration, enforcement, or live attestation works.

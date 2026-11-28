@@ -6,6 +6,7 @@ import { AuditLogger } from '../audit/auditLogger';
 import type { PrivacyMode, ContextCapsule, InferenceSource } from '../types';
 import { classifyPrivacyRoute } from './privacyRouter';
 import { getRoutingThreshold } from '../config/routingConfig';
+import { memoryRepo } from '../db/memoryRepo';
 
 export interface RouterRequest {
   taskType: TaskType;
@@ -99,6 +100,15 @@ export class HybridRouter {
           requestId,
         };
       }
+
+      for (const memoryId of req.contextCapsule.selectedMemoryIds) {
+        const sourceMemory = await memoryRepo.getDecryptedById(memoryId);
+        if (sourceMemory && (sourceMemory.localOnly || classifyPrivacyRoute(sourceMemory.content, req.taskType).sensitive)) {
+          const reason = 'This capsule includes a note marked local-only or classified as sensitive. Remove it before cloud processing.';
+          await this.recordFailure(requestId, req, startTime, 'LOCAL_ONLY_NOTE', reason);
+          return { success: false, source: 'FAILED', modelIdentifier: 'none', durationMs: Date.now() - startTime, error: reason, requestId, routeReason: reason };
+        }
+      }
     }
 
     // 3. CHECK_MODEL_READINESS & SELECT_PERMITTED_PROVIDER
@@ -175,7 +185,7 @@ export class HybridRouter {
       const outputValidation = taskDef.outputSchema.safeParse(parsedJson);
       if (!outputValidation.success) {
         const message = `Model output did not match the ${req.taskType} response schema: ${outputValidation.error.message}`;
-        await this.recordFailure(requestId, req, startTime, 'INVALID_MODEL_OUTPUT', message);
+        await this.recordFailure(requestId, req, startTime, 'INVALID_MODEL_OUTPUT', message, execSource === 'SDK_REPORTED_IN_CLOUD');
         return {
           success: false,
           source: 'FAILED',
@@ -188,6 +198,11 @@ export class HybridRouter {
 
       // 5. RECORD_RESULT
       const completionTime = Date.now();
+      const capsulePayload = req.contextCapsule ? JSON.stringify({
+        task: req.taskType,
+        purpose: req.contextCapsule.purpose,
+        approvedExcerpts: req.contextCapsule.selectedExcerpts,
+      }) : '';
       await AuditLogger.logEvent({
         requestId,
         taskType: req.taskType,
@@ -206,6 +221,10 @@ export class HybridRouter {
         durationMs: duration || (completionTime - startTime),
         status: 'SUCCESS',
         routeReason: route.reason,
+        ...(execSource === 'SDK_REPORTED_IN_CLOUD' && req.contextCapsule ? {
+          capsuleExcerptCount: req.contextCapsule.selectedExcerpts.length,
+          capsulePayloadBytes: new TextEncoder().encode(capsulePayload).byteLength,
+        } : {}),
       });
 
       return {
@@ -237,11 +256,17 @@ export class HybridRouter {
     req: RouterRequest,
     startTime: number,
     errorCategory: string,
-    errorMsg: string
+    errorMsg: string,
+    cloudResponseObserved = false,
   ): Promise<void> {
     const completionTime = Date.now();
     const requestedMode = req.mode || TASK_REGISTRY[req.taskType]?.defaultMode || 'LOCAL_ONLY';
     const privacyRoute = classifyPrivacyRoute({ input: req.input, approvedExcerpts: req.contextCapsule?.selectedExcerpts, purpose: req.contextCapsule?.purpose }, req.taskType);
+    const capsulePayload = cloudResponseObserved && req.contextCapsule ? JSON.stringify({
+      task: req.taskType,
+      purpose: req.contextCapsule.purpose,
+      approvedExcerpts: req.contextCapsule.selectedExcerpts,
+    }) : '';
     await AuditLogger.logEvent({
       requestId,
       taskType: req.taskType,
@@ -249,7 +274,7 @@ export class HybridRouter {
         ? 'FIREBASE_AI_LOGIC'
         : 'CHROME_PROMPT_API',
       requestedMode,
-      actualSource: 'FAILED',
+      actualSource: cloudResponseObserved ? 'SDK_REPORTED_IN_CLOUD' : 'FAILED',
       modelId: 'none',
       relatedMemoryIds: req.relatedMemoryIds || [],
       contextDigest: req.contextCapsule?.payloadDigest,
@@ -259,6 +284,10 @@ export class HybridRouter {
       status: 'FAILED',
       errorCategory: `${errorCategory}: ${errorMsg}`,
       routeReason: privacyRoute.reason,
+      ...(cloudResponseObserved && req.contextCapsule ? {
+        capsuleExcerptCount: req.contextCapsule.selectedExcerpts.length,
+        capsulePayloadBytes: new TextEncoder().encode(capsulePayload).byteLength,
+      } : {}),
     });
   }
 }

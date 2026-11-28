@@ -1,6 +1,7 @@
 import { db } from './database';
 import { vault } from '../crypto/vault';
 import type { Memory, EncryptedRecord, MemoryVersion } from '../types';
+import { hasSensitiveIndicators } from '../ai/privacyRouter';
 
 export class MemoryRepository {
   /**
@@ -9,7 +10,8 @@ export class MemoryRepository {
   public async createMemory(
     title: string,
     content: string,
-    tags: string[] = []
+    tags: string[] = [],
+    localOnly = false
   ): Promise<Memory> {
     const now = Date.now();
     const id = 'mem_' + Math.random().toString(36).substring(2, 11) + '_' + now;
@@ -31,6 +33,7 @@ export class MemoryRepository {
       isArchived: false,
       version: 1,
       history: [initialVersion],
+      localOnly: localOnly || hasSensitiveIndicators(`${title}\n${content}`),
     };
 
     const encrypted = await vault.encryptMemory(memory);

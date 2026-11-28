@@ -55,7 +55,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     { id: 'nav_trails', title: 'Idea Trails & Knowledge Graph', subtitle: 'Trace thought origin & conflicts', tab: 'trails', icon: Network },
     { id: 'nav_gems', title: 'Contextual Rediscovery (Gems)', subtitle: 'Find older related thoughts', tab: 'gems', icon: History },
     { id: 'nav_privacy', title: 'Privacy Center & Audit History', subtitle: 'Inspect encryption & log', tab: 'privacy', icon: Shield },
-    { id: 'act_preflight', title: 'Run Model Preflight (Section 15)', subtitle: 'Probe Prompt API and Nano readiness', action: onOpenPreflight, icon: Cpu },
+    { id: 'act_preflight', title: 'Check Runtime Readiness', subtitle: 'Probe browser model and Firebase AI Logic provenance', action: onOpenPreflight, icon: Cpu },
     { id: 'act_lock', title: 'Lock Memory Vault', subtitle: 'Wipe volatile keys immediately', action: onLockVault, icon: Lock },
   ];
 

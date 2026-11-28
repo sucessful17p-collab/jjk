@@ -61,6 +61,8 @@ export interface Memory {
   isArchived: boolean;
   version: number;
   history?: MemoryVersion[];
+  /** User-marked or conservatively detected local-only classification. */
+  localOnly?: boolean;
 }
 
 export interface VaultMetadata {
@@ -129,4 +131,6 @@ export interface AuditEvent {
   status: "SUCCESS" | "FAILED" | "CANCELLED" | "REJECTED";
   errorCategory?: string;
   routeReason?: string;
+  capsuleExcerptCount?: number;
+  capsulePayloadBytes?: number;
 }

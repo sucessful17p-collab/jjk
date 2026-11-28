@@ -74,7 +74,8 @@ export class LocalInferenceProvider {
 
           return {
             output: resultText,
-            source: 'SDK_REPORTED_ON_DEVICE',
+            // Chrome Prompt API has no Firebase AI Logic inferenceSource field.
+            source: 'UNKNOWN',
             modelIdentifier: 'Gemini Nano (Chrome Prompt API)',
             durationMs,
           };
@@ -97,7 +98,7 @@ export class LocalInferenceProvider {
           const output = await session.prompt(prompt);
           return {
             output,
-            source: 'SDK_REPORTED_ON_DEVICE',
+            source: 'UNKNOWN',
             modelIdentifier: 'Gemini Nano (Chrome Prompt API compatibility)',
             durationMs: Math.round(performance.now() - startTime),
           };
@@ -135,6 +136,18 @@ export class LocalInferenceProvider {
 
   private static localRuleBasedProcessor(prompt: string, taskType?: string): string {
     const cleanContent = prompt.replace(/[{}"]/g, ' ').replace(/content:/g, ' ').trim();
+
+    if (taskType === 'ANSWER_QUESTION') {
+      try {
+        const request = JSON.parse(prompt) as { question?: string; contextExcerpts?: string[] };
+        const quote = request.contextExcerpts?.find(excerpt => excerpt.trim().length > 0)?.trim();
+        return JSON.stringify(quote
+          ? { answer: `Your note says: “${quote}”`, classification: 'verbatim', extractedQuotes: [quote], confidenceExplanation: 'Exact excerpt selected from local retrieval; receipt verification follows.' }
+          : { answer: 'I could not find enough local evidence in your saved notes.', classification: 'insufficient', extractedQuotes: [], confidenceExplanation: 'No retrieved excerpt was available.' });
+      } catch {
+        return JSON.stringify({ answer: 'I could not find enough local evidence in your saved notes.', classification: 'insufficient', extractedQuotes: [] });
+      }
+    }
 
     if (taskType === 'SUMMARIZE_NOTE' || prompt.toLowerCase().includes('summar')) {
       const sentences = cleanContent.split(/[.!?]+/).map(s => s.trim()).filter(s => s.length > 5);

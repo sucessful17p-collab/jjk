@@ -11,7 +11,7 @@ People continuously generate valuable thoughts—personal ideas, study notes, re
 **MINDVAULT** transforms them into an interconnected, searchable, verifiable personal knowledge continuity system.
 
 - **Local Memory:** User knowledge is preserved on-device in IndexedDB using envelope **AES-256-GCM** encryption with an **Argon2id**-derived KEK.
-- **Local AI:** Firebase AI Logic `ONLY_ON_DEVICE` inference (Chrome Desktop 139+) when configured, with a strict no-cloud Prompt API/offline fallback. Cloud fallback is never implicit.
+- **Local AI:** Firebase AI Logic `ONLY_ON_DEVICE` inference (Chrome Desktop 139+) when configured, with strict no-cloud Chrome Prompt API and deterministic offline fallbacks. The fallback labels do not imply Firebase AI Logic or a specific Gemini Nano version ran; cloud fallback is never implicit.
 - **Memory Receipts:** Separates provenance from generative truth. Every AI claim is bound to verifiable character offsets and SHA-256 quote hashes against immutable note versions.
 - **Private Context Capsule:** Users retain absolute veto power. No memory is sent to cloud AI without explicit excerpt review and deterministic SHA-256 payload locking.
 - **Firebase AI Logic:** Official Firebase AI Logic Web SDK for cloud reasoning. Cloud requests fail closed unless Firebase and App Check are configured; responses are accepted only when the SDK reports cloud execution.
@@ -29,6 +29,7 @@ People continuously generate valuable thoughts—personal ideas, study notes, re
 ### 1. Requirements
 - Node.js $\ge 20$ (Tested on v24.21.0, npm 11.19.0)
 - Google Chrome Desktop v139+ for Firebase AI Logic on-device inference. Other environments use the disclosed offline rule processor.
+- This repository currently ships the Web app only. It does not include Android/iOS targets or a selectable/version-verified Gemini Nano 4 / Apple Foundation Models implementation.
 
 ### 2. Installation & Test Suite
 ```bash
@@ -47,9 +48,45 @@ npm run dev
 
 To configure Firebase services, copy `.env.example` to `.env.local`, fill in your Firebase web app and reCAPTCHA Enterprise site key, then follow [Firebase Setup & App Check](docs/FIREBASE_SETUP.md). Environment variables only indicate configuration presence; they do not prove App Check registration, service enablement, or successful live requests.
 
+The **Runtime Readiness & Verification** panel runs a harmless `ONLY_ON_DEVICE` probe and counts it as Firebase on-device verified only when Firebase AI Logic reports `on_device`. Browser Prompt API and offline processor results are shown as local fallbacks, not Firebase proof. The panel never sends a cloud test request; use a user-approved Context Capsule to exercise the live cloud route, and treat a present App Check key as configuration only until Firebase attestation and enforcement are verified.
+
 ---
 
 ## 🏛️ Architecture & Verification Standards
+
+## Hybrid Trust Panel
+
+MindVault answers from your unlocked notes locally first and shows exact source receipts before offering any cloud comparison. A second opinion requires a user-reviewed, redacted excerpt capsule, a locked SHA-256 digest, CapsuleGuard validation, and real Firebase App Check; each cloud claim is verified against only the excerpt that was approved. The Hybrid Ledger reports observed SDK routes, latency, and measured capsule payload bytes so users can see what stayed on-device and what left it.
+
+```mermaid
+flowchart LR
+  Q[Question] --> L[Local retrieval and answer]
+  L --> R[Receipt verifier: offsets and quote hashes]
+  L --> C{User asks for second opinion?}
+  C -- No --> O[Show local answer and receipts]
+  C -- Yes --> X[Review and redact excerpts]
+  X --> D[Lock SHA-256 capsule digest]
+  D --> G[CapsuleGuard and local-only checks]
+  G --> A[Firebase App Check]
+  A --> F[Firebase AI Logic cloud]
+  F --> V[Zod schema + verify claims against approved excerpts]
+  V --> O
+```
+
+Cloud source attribution uses only Firebase AI Logic's reported `inferenceSource`; browser Prompt API and deterministic offline results are labeled without claiming Firebase SDK attribution. See [Firebase's hybrid web configuration](https://firebase.google.com/docs/ai-logic/hybrid/web/configuration-options) and the two-minute-thirty-second [demo script](docs/DEMO_SCRIPT.md).
+
+## Accessibility and hands-free control
+
+The **Access & Hands-free** tab adds adjustable text size, high contrast, reduced motion, and an optional head pointer for people who have difficulty using a mouse. After the user explicitly starts it, MediaPipe Face Landmarker tracks nose movement locally and a 1.4-second dwell activates controls; camera frames are not recorded or uploaded, and a visible preview includes an always-available stop button. The first activation downloads the pinned MediaPipe WASM runtime and model from Google-hosted endpoints; camera access requires browser permission and HTTPS or localhost. Tracking is a convenience aid rather than a medical device, and keyboard/switch access remains available.
+
+### Hybrid Trust boundaries
+
+- Cloud second opinion is disabled when Firebase configuration/App Check site key are absent, and errors from project-side App Check enforcement are presented as setup blockers.
+- Notes marked local-only (or containing sensitive indicators) cannot enter a cloud capsule. Detection is conservative heuristic assistance; users can explicitly mark any note local-only.
+- The ledger counts successful SDK-reported model calls and successful cloud capsule payloads recorded in local audit events. Payload bytes are UTF-8 JSON bytes before network transport, not transport overhead. Clearing the audit log clears historical ledger evidence.
+- Demo/StudyFlow memories are visibly labeled in the ledger so seeded fictional data is not mistaken for personal usage.
+
+### Architecture & Verification Standards
 
 ```
                                 +--------------------------------------------+

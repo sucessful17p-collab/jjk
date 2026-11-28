@@ -15,9 +15,13 @@ import {
 } from 'lucide-react';
 import { searchIndex } from '../../search/indexer';
 import { ReceiptGenerator, type RawClaimInput } from '../../receipts/receiptGenerator';
+import { HybridRouter } from '../../ai/hybridRouter';
+import { hasSensitiveIndicators } from '../../ai/privacyRouter';
+import { isCloudConfigured } from '../../config/firebaseStatus';
+import { SecondOpinionPanel } from './SecondOpinionPanel';
 import { RelationshipStore } from '../../trails/relationshipStore';
 import benchmarkData from '../../../tests/fixtures/retrieval-evaluation.json';
-import type { Memory, MemoryReceipt, MemoryClaim, EvidenceReference } from '../../types';
+import type { Memory, MemoryReceipt, MemoryClaim, EvidenceReference, InferenceSource } from '../../types';
 
 interface ReceiptViewerProps {
   memories: Memory[];
@@ -53,6 +57,8 @@ export const ReceiptViewer: React.FC<ReceiptViewerProps> = ({
     ref: EvidenceReference;
     sourceMemory: Memory;
   } | null>(null);
+  const [receiptSources, setReceiptSources] = useState<Memory[]>([]);
+  const [localAnswerSource, setLocalAnswerSource] = useState<InferenceSource>('STRICT_ROUTE_SUCCESS');
 
   const handleRunLiveBenchmark = () => {
     setIsRunningBenchmark(true);
@@ -162,6 +168,8 @@ export const ReceiptViewer: React.FC<ReceiptViewerProps> = ({
           'STRICT_ROUTE_SUCCESS'
         );
         setActiveReceipt(emptyReceipt);
+        setReceiptSources([]);
+        setLocalAnswerSource('STRICT_ROUTE_SUCCESS');
         return;
       }
 
@@ -235,14 +243,43 @@ export const ReceiptViewer: React.FC<ReceiptViewerProps> = ({
         }
       }
 
+      // Always answer locally first. The router is hard LOCAL_ONLY; it never
+      // invokes the cloud provider here. Receipts retain exact source quotes.
+      const localResponse = await HybridRouter.route<{
+        answer: string;
+        classification: MemoryClaim['classification'];
+        extractedQuotes: string[];
+      }>({
+        taskType: 'ANSWER_QUESTION',
+        input: { question: query.trim(), contextExcerpts: topMemories.map(memory => memory.content.slice(0, 1800)) },
+        mode: 'LOCAL_ONLY',
+        relatedMemoryIds: topMemories.map(memory => memory.id),
+      });
+      let answerText = hasDirectConflict
+        ? 'Found conflicting thoughts in your saved memories regarding this topic.'
+        : `Retrieved knowledge matching your inquiry across ${topMemories.length} memories.`;
+      let receiptSource: InferenceSource = 'STRICT_ROUTE_SUCCESS';
+      if (localResponse.success && localResponse.data) {
+        receiptSource = localResponse.source;
+        const quotedClaims = localResponse.data.extractedQuotes.flatMap(quote => {
+          const source = topMemories.find(memory => memory.content.includes(quote));
+          return source ? [{ text: `Your note says: “${quote}”`, classification: 'verbatim' as const, targetMemoryId: source.id, quoteSnippet: quote }] : [];
+        });
+        if (quotedClaims.length > 0) {
+          rawClaims.push(...quotedClaims);
+          if (!hasDirectConflict) answerText = localResponse.data.answer;
+        }
+      }
+
+      setReceiptSources(topMemories);
+      setLocalAnswerSource(receiptSource);
+
       const receipt = await ReceiptGenerator.createReceipt(
         query.trim(),
-        hasDirectConflict
-          ? 'Found conflicting thoughts in your saved memories regarding this topic.'
-          : `Retrieved knowledge matching your inquiry across ${topMemories.length} memories.`,
+        answerText,
         rawClaims,
         topMemories,
-        'STRICT_ROUTE_SUCCESS'
+        receiptSource
       );
 
       setActiveReceipt(receipt);
@@ -431,7 +468,9 @@ export const ReceiptViewer: React.FC<ReceiptViewerProps> = ({
               )}
 
               <span className="text-[11px] font-mono text-slate-500 bg-midnight-950 px-2 py-0.5 rounded border border-midnight-800">
-                {activeReceipt.processingSource}
+                {activeReceipt.processingSource === 'SDK_REPORTED_ON_DEVICE' || activeReceipt.processingSource === 'SDK_REPORTED_IN_CLOUD'
+                  ? activeReceipt.processingSource
+                  : activeReceipt.processingSource === 'STRICT_ROUTE_SUCCESS' ? 'Offline rule processor' : 'Local execution · SDK source unreported'}
               </span>
             </div>
           </div>
@@ -439,6 +478,21 @@ export const ReceiptViewer: React.FC<ReceiptViewerProps> = ({
           <div className="p-3 rounded-xl bg-midnight-950 border border-midnight-800 text-xs text-slate-300 leading-relaxed font-sans">
             {activeReceipt.answerText}
           </div>
+
+          <SecondOpinionPanel
+            question={activeReceipt.query}
+            localReceipt={activeReceipt}
+            sourceMemories={receiptSources}
+            localSource={localAnswerSource}
+            disabledReason={receiptSources.length === 0
+              ? 'No relevant notes were retrieved, so there is no evidence capsule available for a cloud second opinion.'
+              : hasSensitiveIndicators(`${activeReceipt.query}\n${receiptSources.map(memory => memory.content).join('\n')}`)
+              || receiptSources.some(memory => memory.localOnly)
+              ? 'A selected note or question is marked local-only or contains sensitive indicators. The cloud second opinion is disabled; the local answer and receipts remain available.'
+              : !isCloudConfigured()
+                ? 'Cloud is disabled until real Firebase web settings and a reCAPTCHA Enterprise site key are configured, and App Check is registered.'
+                : undefined}
+          />
 
           {/* Structured Claims List */}
           <div className="space-y-3 pt-1">

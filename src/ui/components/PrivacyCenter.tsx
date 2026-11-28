@@ -20,6 +20,7 @@ import { vault, type FullEncryptedBackup } from '../../crypto/vault';
 import { isCloudConfigured, isFirebaseConfigured } from '../../config/firebaseStatus';
 import type { AuditEvent, VaultMetadata, Memory } from '../../types';
 import { syncEncryptedVault } from '../../firebase/encryptedVaultSync';
+import { aggregateHybridLedger, formatByteCount } from '../../audit/hybridLedger';
 
 interface PrivacyCenterProps {
   metadata: VaultMetadata | null;
@@ -41,6 +42,7 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const ledger = aggregateHybridLedger(auditEvents, memories);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -48,7 +50,7 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
   }, []);
 
   const loadAuditEvents = async () => {
-    const events = await AuditLogger.getRecentEvents(30);
+    const events = await AuditLogger.getAllEvents();
     setAuditEvents(events);
   };
 
@@ -190,7 +192,7 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
               className="px-3 py-1.5 rounded-lg text-xs font-mono font-medium text-vault-electricLight hover:text-white bg-midnight-950 hover:bg-midnight-800 border border-midnight-700 flex items-center space-x-1.5 transition-colors"
             >
               <Cpu className="w-3.5 h-3.5" />
-              <span>Run Live Model Preflight (Section 15)</span>
+              <span>Run Runtime Readiness Check</span>
             </button>
           )}
         </div>
@@ -203,9 +205,9 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
           </div>
 
           <div className="p-3 rounded-xl bg-midnight-950 border border-midnight-800">
-            <span className="text-[10px] font-mono text-slate-500 uppercase">Prompt API Availability</span>
+            <span className="text-[10px] font-mono text-slate-500 uppercase">Chrome Prompt API Availability</span>
             <div className="font-semibold text-slate-200 mt-0.5">
-              {capabilities?.promptApiAvailable ? 'Available' : 'Emulated / Hybrid'}
+              {capabilities?.promptApiAvailable ? 'Detected' : 'Not detected'}
             </div>
             <div className="text-[11px] text-slate-400">Model: {capabilities?.modelAvailability}</div>
           </div>
@@ -220,13 +222,33 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
 
           <div className="p-3 rounded-xl bg-midnight-950 border border-midnight-800">
             <span className="text-[10px] font-mono text-slate-500 uppercase">Firebase SDK Baseline</span>
-            <div className="font-semibold text-vault-electricLight mt-0.5">12.5.0 active · AI Logic supported</div>
+            <div className="font-semibold text-vault-electricLight mt-0.5">Firebase SDK dependency v12.5.0</div>
             <div className="text-[11px] text-slate-400">
               Firebase: {isFirebaseConfigured() ? 'configured' : 'not configured'} · App Check: {isCloudConfigured() ? 'site key configured; attestation not verified' : 'not configured'}
             </div>
           </div>
         </div>
       </div>
+
+      {/* Inference Audit Log Card */}
+      <section aria-labelledby="hybrid-ledger-title" className="rounded-2xl border border-vault-electric/25 bg-midnight-900 p-5 shadow-xl">
+        <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 id="hybrid-ledger-title" className="text-sm font-semibold text-white">Hybrid Ledger</h3><p className="mt-1 text-[11px] text-slate-400">Computed from persisted audit events and currently unlocked notes. Model percentages exclude deterministic offline-helper runs.</p></div>{ledger.demoDataPresent && <span className="rounded-full border border-amber-300/30 px-2 py-1 text-[10px] text-amber-200">StudyFlow demo data included</span>}</div>
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          {[
+            ['AI calls reported by SDK', String(ledger.sdkCalls)],
+            ['On-device share', `${ledger.onDevicePercent}%`],
+            ['Cloud share', `${ledger.cloudPercent}%`],
+            ['Median on-device latency', ledger.medianOnDeviceLatencyMs === null ? '—' : `${ledger.medianOnDeviceLatencyMs}ms`],
+            ['Median cloud latency', ledger.medianCloudLatencyMs === null ? '—' : `${ledger.medianCloudLatencyMs}ms`],
+            ['Median offline helper latency', ledger.medianOfflineHelperLatencyMs === null ? '—' : `${ledger.medianOfflineHelperLatencyMs}ms`],
+            ['Tasks kept local', String(ledger.cloudCallsAvoided)],
+            ['Capsule excerpts sent', String(ledger.capsuleExcerptsSent)],
+            ['Capsule payload bytes sent', formatByteCount(ledger.capsulePayloadBytesSent)],
+            ['Notes marked local-only', String(ledger.localOnlyNotes)],
+          ].map(([label, value]) => <div key={label} className="rounded-xl border border-midnight-800 bg-midnight-950 p-3"><p className="text-[9px] uppercase tracking-wide text-slate-500">{label}</p><p className="mt-1 text-sm font-semibold text-slate-200">{value}</p></div>)}
+        </div>
+        <p className="mt-3 text-[10px] text-slate-500">Capsule bytes count the UTF-8 JSON payload recorded for successful cloud inference, excluding transport overhead. Cleared audit history is no longer counted.</p>
+      </section>
 
       {/* Inference Audit Log Card */}
       <div className="bg-midnight-900 border border-midnight-800 rounded-2xl p-5 shadow-xl space-y-3">
@@ -308,7 +330,7 @@ export const PrivacyCenter: React.FC<PrivacyCenterProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-midnight-800/60">
-                {auditEvents.map(evt => (
+                {auditEvents.slice(0, 30).map(evt => (
                   <tr key={evt.id} className="hover:bg-midnight-950/60">
                     <td className="py-2.5 px-3 text-slate-400">
                       {new Date(evt.startTime).toLocaleTimeString()}

@@ -14,6 +14,7 @@ import {
   Sliders,
   Sun,
   Moon,
+  Accessibility,
 } from 'lucide-react';
 import type { DeviceCapabilities } from '../../ai/capabilityResolver';
 
@@ -51,6 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'trails', label: 'Idea Trails', icon: Network },
     { id: 'gems', label: 'Forgotten Gems', icon: History },
     { id: 'privacy', label: 'Privacy & Audit', icon: Shield },
+    { id: 'accessibility', label: 'Access & Hands-free', icon: Accessibility },
     { id: 'demo', label: 'Demo Suite', icon: Sliders },
   ];
 
@@ -119,7 +121,7 @@ export const Header: React.FC<HeaderProps> = ({
               <span>{isOnline ? 'Network Connected' : 'Offline Mode'}</span>
             </div>
 
-            {/* Prompt API / Gemini Nano Status */}
+            {/* Chrome Prompt API capability; Firebase inference provenance is checked per request. */}
             <button
               onClick={onOpenPreflight}
               className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-mono border hover:ring-1 hover:ring-vault-electric transition-all ${
@@ -127,13 +129,13 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'bg-midnight-850 border-vault-electric/40 text-vault-electricLight'
                   : 'bg-midnight-850 border-midnight-700 text-slate-400 hover:text-slate-200'
               }`}
-              title="Click to run Section 15 Model Preflight Utility"
+              title="Check browser model availability and Firebase AI Logic execution provenance"
             >
               <Cpu className="w-3.5 h-3.5" />
               <span>
                 {capabilities?.promptApiAvailable
-                  ? `Nano: ${capabilities.modelAvailability}`
-                  : 'On-Device Hybrid'}
+                  ? `Prompt API: ${capabilities.modelAvailability}`
+                  : 'Local inference available'}
               </span>
               <span className="text-[10px] text-vault-electricLight underline ml-1">Preflight</span>
             </button>

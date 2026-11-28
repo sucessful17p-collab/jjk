@@ -1,0 +1,189 @@
+import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import type { FaceLandmarker } from '@mediapipe/tasks-vision';
+import { OneEuroFilter, mapHeadPosition, type Point2D } from '../../accessibility/headPointerMath';
+
+export interface HandsFreeControllerHandle {
+  start: () => void;
+  stop: () => void;
+  calibrate: () => void;
+}
+
+interface Props {
+  active: boolean;
+  dwellEnabled: boolean;
+  onStatus: (status: string) => void;
+  onActiveChange: (active: boolean) => void;
+}
+
+const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
+
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, onStatus, onActiveChange }, ref) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const cursorRef = useRef<HTMLDivElement>(null);
+  const detectorRef = useRef<FaceLandmarker | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const frameRef = useRef<number | null>(null);
+  const stoppedRef = useRef(false);
+  const startingRef = useRef(false);
+  const runningRef = useRef(false);
+  const baselineRef = useRef<Point2D | null>(null);
+  const latestNoseRef = useRef<Point2D | null>(null);
+  const filterXRef = useRef(new OneEuroFilter());
+  const filterYRef = useRef(new OneEuroFilter());
+  const lastFrameRef = useRef(0);
+  const dwellTargetRef = useRef<Element | null>(null);
+  const dwellStartedRef = useRef(0);
+  const dwellFiredRef = useRef<Element | null>(null);
+  const lastStatusRef = useRef('');
+
+  const setStatus = (status: string) => {
+    if (lastStatusRef.current === status) return;
+    lastStatusRef.current = status;
+    onStatus(status);
+  };
+
+  const stop = () => {
+    stoppedRef.current = true;
+    runningRef.current = false;
+    onActiveChange(false);
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
+    detectorRef.current?.close();
+    detectorRef.current = null;
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    baselineRef.current = null;
+    latestNoseRef.current = null;
+    dwellTargetRef.current = null;
+    dwellFiredRef.current = null;
+    filterXRef.current.reset();
+    filterYRef.current.reset();
+    if (cursorRef.current) cursorRef.current.style.display = 'none';
+    setStatus('Hands-free pointer stopped. Camera is off.');
+  };
+
+  const start = async () => {
+    if (runningRef.current || startingRef.current) return;
+    startingRef.current = true;
+    stoppedRef.current = false;
+    stoppedRef.current = false;
+    setStatus('Requesting camera permission…');
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera access requires a secure HTTPS connection in a supported browser.');
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 20 } }, audio: false });
+      if (stoppedRef.current) { stream.getTracks().forEach(track => track.stop()); startingRef.current = false; return; }
+      streamRef.current = stream;
+      runningRef.current = true;
+      onActiveChange(true);
+      const video = videoRef.current;
+      if (!video) throw new Error('Camera preview is unavailable.');
+      video.srcObject = stream;
+      await video.play();
+
+      setStatus('Loading MediaPipe vision runtime and face model…');
+      const visionRuntime = await import('@mediapipe/tasks-vision');
+      if (stoppedRef.current) { startingRef.current = false; return; }
+      const vision = await visionRuntime.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm');
+      if (stoppedRef.current) { startingRef.current = false; return; }
+      const detector = await visionRuntime.FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+          delegate: 'CPU',
+        },
+        runningMode: 'VIDEO',
+        numFaces: 1,
+        outputFaceBlendshapes: false,
+        outputFacialTransformationMatrixes: false,
+      });
+      if (stoppedRef.current) { detector.close(); startingRef.current = false; return; }
+      detectorRef.current = detector;
+      if (cursorRef.current) cursorRef.current.style.display = 'block';
+      setStatus('Face found? Hold your head comfortably centered to calibrate.');
+
+      const processFrame = (now: number) => {
+        if (stoppedRef.current) return;
+        frameRef.current = requestAnimationFrame(processFrame);
+        if (!detectorRef.current || !videoRef.current || videoRef.current.readyState < 2 || now - lastFrameRef.current < 90) return;
+        lastFrameRef.current = now;
+        try {
+          const result = detectorRef.current.detectForVideo(videoRef.current, now);
+          const nose = result.faceLandmarks[0]?.[1];
+          if (!nose) {
+            setStatus('No face detected. Adjust lighting or camera position.');
+            if (cursorRef.current) cursorRef.current.style.display = 'none';
+            dwellTargetRef.current = null;
+            dwellFiredRef.current = null;
+            return;
+          }
+          latestNoseRef.current = { x: nose.x, y: nose.y };
+          if (!baselineRef.current) baselineRef.current = latestNoseRef.current;
+          const raw = mapHeadPosition(latestNoseRef.current, baselineRef.current, window.innerWidth, window.innerHeight);
+          const point = {
+            x: filterXRef.current.filter(raw.x, now),
+            y: filterYRef.current.filter(raw.y, now),
+          };
+          const cursor = cursorRef.current;
+          if (cursor) {
+            cursor.style.display = 'block';
+            cursor.style.transform = `translate3d(${point.x}px, ${point.y}px, 0)`;
+          }
+          if (!dwellEnabled) { dwellTargetRef.current = null; return; }
+          const target = document.elementFromPoint(point.x, point.y)?.closest(FOCUSABLE) || null;
+          if (!target || target.closest('[data-head-pointer-ignore="true"]')) {
+            dwellTargetRef.current = null;
+            dwellFiredRef.current = null;
+            return;
+          }
+          if (target !== dwellTargetRef.current) {
+            dwellTargetRef.current = target;
+            dwellStartedRef.current = now;
+            dwellFiredRef.current = null;
+          }
+          const elapsed = now - dwellStartedRef.current;
+          const progress = Math.min(1, elapsed / 1400);
+          if (cursor) cursor.style.setProperty('--dwell-progress', String(progress));
+          if (elapsed >= 1400 && dwellFiredRef.current !== target) {
+            dwellFiredRef.current = target;
+            if (target instanceof HTMLElement) target.click();
+            const label = (target.getAttribute('aria-label') || target.textContent || 'control').trim().replace(/\s+/g, ' ').slice(0, 48);
+            setStatus(`Selected ${label}. Move your head away to select another control.`);
+          }
+        } catch (error) {
+          console.warn('Local face tracking frame failed.', error);
+        }
+      };
+      frameRef.current = requestAnimationFrame(processFrame);
+      startingRef.current = false;
+      setStatus('Hands-free pointer active. Move your head; dwell 1.4 seconds to select.');
+    } catch (error) {
+      stop();
+      startingRef.current = false;
+      const reason = error instanceof Error ? error.message : 'Could not start local camera tracking.';
+      setStatus(reason);
+    }
+  };
+
+  const calibrate = () => {
+    if (!latestNoseRef.current) { setStatus('A face must be visible before calibration.'); return; }
+    baselineRef.current = { ...latestNoseRef.current };
+    filterXRef.current.reset();
+    filterYRef.current.reset();
+    setStatus('Re-centered. Hold a comfortable neutral head position to control the pointer.');
+  };
+
+  useImperativeHandle(ref, () => ({ start, stop, calibrate }));
+
+  useEffect(() => () => stop(), []);
+
+  return <>
+    <div className={`${active ? 'fixed bottom-4 right-4 z-[90] w-44 rounded-xl border border-cyan-300/40 bg-midnight-950 p-2 shadow-2xl' : 'hidden'}`}>
+      <video ref={videoRef} muted playsInline aria-label="Live local camera preview for hands-free pointer" className="h-24 w-full rounded-lg bg-black object-cover [transform:scaleX(-1)]" />
+      <p className="mt-1 text-[9px] text-cyan-100">Camera active · processed on this device · not recorded</p>
+      <button type="button" onClick={stop} className="mt-2 w-full rounded-lg border border-rose-300/35 px-2 py-1.5 text-[11px] font-semibold text-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">Stop camera and pointer</button>
+    </div>
+    <div ref={cursorRef} aria-hidden="true" data-head-pointer-ignore="true" className="head-pointer-cursor fixed left-0 top-0 z-[100] hidden h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-cyan-200 bg-cyan-300/25 shadow-[0_0_0_4px_rgba(8,145,178,.25),0_0_22px_rgba(34,211,238,.7)] pointer-events-none" />
+  </>;
+});
+
+HandsFreeController.displayName = 'HandsFreeController';

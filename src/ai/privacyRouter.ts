@@ -40,3 +40,8 @@ export function classifyPrivacyRoute(input: unknown, taskType: TaskType, onDevic
         : 'Short, non-sensitive task; handled locally to keep your study notes private.',
   };
 }
+
+export function hasSensitiveIndicators(input: unknown): boolean {
+  const text = typeof input === 'string' ? input : JSON.stringify(input ?? '');
+  return SENSITIVE_PATTERNS.some(pattern => pattern.test(text));
+}
