@@ -11,6 +11,7 @@ export interface AccessibilityPreferences {
   dwellEnabled: boolean;
   pointerMode: 'face' | 'hand';
   scrollGestureEnabled: boolean;
+  scrollSensitivity: number;
   zoomGestureEnabled: boolean;
   screenZoom: number;
 }
@@ -86,9 +87,14 @@ export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreference
       </div>
       <label className="mt-4 flex items-start gap-3 text-xs text-slate-200"><input type="checkbox" checked={preferences.dwellEnabled} disabled={!headPointerActive} onChange={event => update({ dwellEnabled: event.target.checked })} className="mt-0.5"/><span>{preferences.pointerMode === 'hand' ? 'Enable pinch-to-select' : 'Enable dwell-to-select'}<span className="mt-0.5 block text-[11px] text-slate-400">When off, the pointer moves but will not activate controls.</span></span></label>
       {preferences.pointerMode === 'hand' && <fieldset className="mt-3 grid gap-2 sm:grid-cols-2" aria-label="Hand gesture options">
-        <label className="flex items-start gap-3 rounded-lg border border-midnight-800 bg-midnight-950/60 p-3 text-xs text-slate-200"><input type="checkbox" checked={preferences.scrollGestureEnabled} onChange={event => update({ scrollGestureEnabled: event.target.checked })} className="mt-0.5"/><span>Two-finger scroll<span className="mt-0.5 block text-[11px] text-slate-400">Hold index and middle fingers up, then move your hand up or down.</span></span></label>
+        <label className="flex items-start gap-3 rounded-lg border border-midnight-800 bg-midnight-950/60 p-3 text-xs text-slate-200"><input type="checkbox" checked={preferences.scrollGestureEnabled} onChange={event => update({ scrollGestureEnabled: event.target.checked })} className="mt-0.5"/><span>Two-finger scroll<span className="mt-0.5 block text-[11px] text-slate-400">Raise index and middle fingers; move your hand up to move the page down, or down to move it up.</span></span></label>
         <label className="flex items-start gap-3 rounded-lg border border-midnight-800 bg-midnight-950/60 p-3 text-xs text-slate-200"><input type="checkbox" checked={preferences.zoomGestureEnabled} onChange={event => update({ zoomGestureEnabled: event.target.checked })} className="mt-0.5"/><span>Two-hand zoom<span className="mt-0.5 block text-[11px] text-slate-400">Show both hands and move your index fingertips apart to zoom in or together to zoom out.</span></span></label>
       </fieldset>}
+      {preferences.pointerMode === 'hand' && preferences.scrollGestureEnabled && <div className="mt-3 rounded-xl border border-midnight-800 bg-midnight-950/60 p-3">
+        <label className="flex items-center justify-between gap-3 text-xs text-slate-200" htmlFor="hand-scroll-sensitivity"><span>Scroll speed</span><span className="font-mono text-cyan-100">{preferences.scrollSensitivity.toFixed(2)}×</span></label>
+        <input id="hand-scroll-sensitivity" type="range" min="1" max="4" step="0.25" value={preferences.scrollSensitivity} onChange={event => update({ scrollSensitivity: Number(event.target.value) })} className="mt-2 w-full accent-cyan-300" aria-label="Hand scroll speed" />
+        <p className="mt-1 text-[11px] text-slate-400">A steadier two-finger filter reduces jitter; increase speed if you need less hand movement.</p>
+      </div>}
       <label className="mt-4 block text-xs text-slate-200" htmlFor="mindvault-screen-zoom">Screen zoom <span className="ml-2 font-mono text-vault-electricLight">{preferences.screenZoom}%</span></label>
       <input id="mindvault-screen-zoom" type="range" min="80" max="150" step="5" value={preferences.screenZoom} onChange={event => update({ screenZoom: Number(event.target.value) })} className="mt-2 w-full accent-cyan-300" aria-label="Screen zoom level" />
       <p className="mt-1 text-[11px] text-slate-400">{headPointerMode === 'hand' ? 'Two-hand zoom adjusts this app’s page scale; use the slider to reset or fine-tune it.' : 'Adjust page scale for easier reading.'}</p>

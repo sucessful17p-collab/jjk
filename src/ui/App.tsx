@@ -34,7 +34,7 @@ interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
-const ACCESSIBILITY_DEFAULTS: AccessibilityPreferences = { textScale: 'standard', highContrast: false, reduceMotion: false, dwellEnabled: true, pointerMode: 'face', scrollGestureEnabled: true, zoomGestureEnabled: true, screenZoom: 100 };
+const ACCESSIBILITY_DEFAULTS: AccessibilityPreferences = { textScale: 'standard', highContrast: false, reduceMotion: false, dwellEnabled: true, pointerMode: 'face', scrollGestureEnabled: true, scrollSensitivity: 2.5, zoomGestureEnabled: true, screenZoom: 100 };
 
 function loadAccessibilityPreferences(): AccessibilityPreferences {
   try {
@@ -47,6 +47,7 @@ function loadAccessibilityPreferences(): AccessibilityPreferences {
       dwellEnabled: value.dwellEnabled !== false,
       pointerMode: value.pointerMode === 'hand' ? 'hand' : 'face',
       scrollGestureEnabled: value.scrollGestureEnabled !== false,
+      scrollSensitivity: typeof value.scrollSensitivity === 'number' ? Math.min(4, Math.max(1, value.scrollSensitivity)) : 2.5,
       zoomGestureEnabled: value.zoomGestureEnabled !== false,
       screenZoom: typeof value.screenZoom === 'number' ? Math.min(150, Math.max(80, value.screenZoom)) : 100,
     };
@@ -301,6 +302,7 @@ export const App: React.FC = () => {
         dwellEnabled={accessibilityPreferences.dwellEnabled}
         mode={accessibilityPreferences.pointerMode}
         scrollEnabled={accessibilityPreferences.scrollGestureEnabled}
+        scrollSensitivity={accessibilityPreferences.scrollSensitivity}
         zoomEnabled={accessibilityPreferences.zoomGestureEnabled}
         zoomScale={accessibilityPreferences.screenZoom}
         onZoomChange={screenZoom => handleAccessibilityChange({ ...accessibilityPreferences, screenZoom })}

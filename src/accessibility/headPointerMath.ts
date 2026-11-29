@@ -24,8 +24,30 @@ export function isPinchGesture(thumbTip: Point2D, indexTip: Point2D, threshold =
 }
 
 /** Converts an upward hand swipe into increasing document scroll, like touch scrolling. */
-export function calculateHandScrollDelta(previousY: number, currentY: number, viewportHeight: number, sensitivity = 1.6): number {
-  return (previousY - currentY) * viewportHeight * sensitivity;
+export function calculateHandScrollDelta(previousY: number, currentY: number, viewportHeight: number, sensitivity = 2.6): number {
+  const raw = (previousY - currentY) * viewportHeight * sensitivity;
+  // Bound a single frame's jump when tracking resumes after a dropped frame.
+  return clamp(raw, -72, 72);
+}
+
+/** Scroll the nearest scrollable region under the hand, falling back to the page. */
+export function scrollAtPoint(x: number, y: number, delta: number): void {
+  if (typeof document === 'undefined' || !Number.isFinite(delta) || delta === 0) return;
+  let node = document.elementFromPoint(x, y);
+  while (node && node !== document.body && node !== document.documentElement) {
+    if (node instanceof HTMLElement) {
+      const style = window.getComputedStyle(node);
+      const canScroll = /(auto|scroll|overlay)/.test(style.overflowY)
+        && node.scrollHeight > node.clientHeight + 1;
+      if (canScroll) {
+        const before = node.scrollTop;
+        node.scrollBy({ top: delta, behavior: 'auto' });
+        if (node.scrollTop !== before) return;
+      }
+    }
+    node = node.parentElement;
+  }
+  window.scrollBy({ top: delta, behavior: 'auto' });
 }
 
 /** Maps two-hand fingertip separation changes to a bounded app zoom step. */

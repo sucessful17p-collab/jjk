@@ -1,6 +1,6 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import type { FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
-import { adjustGestureZoom, calculateHandScrollDelta, isPinchGesture, mapHandPosition, OneEuroFilter, mapHeadPosition, type Point2D } from '../../accessibility/headPointerMath';
+import { adjustGestureZoom, calculateHandScrollDelta, isPinchGesture, mapHandPosition, OneEuroFilter, mapHeadPosition, scrollAtPoint, type Point2D } from '../../accessibility/headPointerMath';
 import { isAndroidNative } from '../../platform/nativeAI';
 import { HandsFreeOverlay } from '../../platform/handsFreeOverlay';
 
@@ -15,6 +15,7 @@ interface Props {
   dwellEnabled: boolean;
   mode: 'face' | 'hand';
   scrollEnabled: boolean;
+  scrollSensitivity: number;
   zoomEnabled: boolean;
   zoomScale: number;
   onZoomChange: (scale: number) => void;
@@ -38,7 +39,7 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
@@ -60,11 +61,14 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const pinchActiveRef = useRef(false);
   const scrollActiveRef = useRef(false);
   const previousScrollYRef = useRef<number | null>(null);
+  const scrollFilterRef = useRef(new OneEuroFilter(0.9, 0.015, 1));
   const previousHandSpanRef = useRef<number | null>(null);
   const zoomScaleRef = useRef(zoomScale);
   const zoomModeRef = useRef(false);
+  const scrollSensitivityRef = useRef(scrollSensitivity);
 
   useEffect(() => { zoomScaleRef.current = zoomScale; }, [zoomScale]);
+  useEffect(() => { scrollSensitivityRef.current = scrollSensitivity; }, [scrollSensitivity]);
 
   const setStatus = (status: string) => {
     if (lastStatusRef.current === status) return;
@@ -92,6 +96,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     pinchActiveRef.current = false;
     scrollActiveRef.current = false;
     previousScrollYRef.current = null;
+    scrollFilterRef.current.reset();
     previousHandSpanRef.current = null;
     zoomModeRef.current = false;
     filterXRef.current.reset();
@@ -149,6 +154,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
         pinchActiveRef.current = false;
         scrollActiveRef.current = false;
         previousScrollYRef.current = null;
+        scrollFilterRef.current.reset();
         previousHandSpanRef.current = null;
         zoomModeRef.current = false;
         setStatus('Hand found? Point with your index finger; pinch thumb and index to select.');
@@ -213,14 +219,18 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             const indexPip = landmarks?.[6];
             const middleTip = landmarks?.[12];
             const middlePip = landmarks?.[10];
+            const extensionMargin = scrollActiveRef.current ? 0.006 : 0.018;
             const scrollGesture = scrollEnabled && !!indexPip && !!middleTip && !!middlePip
-              && indexTip.y < indexPip.y - 0.015
-              && middleTip.y < middlePip.y - 0.015;
+              && indexTip.y < indexPip.y - extensionMargin
+              && middleTip.y < middlePip.y - extensionMargin;
             if (scrollGesture) {
-              const scrollY = (indexTip.y + middleTip!.y) / 2;
+              // Smooth landmark jitter before differencing; otherwise every tiny
+              // tracking wobble becomes a visible page nudge.
+              const rawScrollY = (indexTip.y + middleTip.y) / 2;
+              const scrollY = scrollFilterRef.current.filter(rawScrollY, now);
               if (previousScrollYRef.current !== null) {
-                const delta = previousScrollYRef.current - scrollY;
-                if (Math.abs(delta) > 0.0015) window.scrollBy({ top: calculateHandScrollDelta(previousScrollYRef.current, scrollY, window.innerHeight), behavior: 'auto' });
+                const delta = calculateHandScrollDelta(previousScrollYRef.current, scrollY, window.innerHeight, scrollSensitivityRef.current);
+                if (Math.abs(delta) > 1.25) scrollAtPoint(point.x, point.y, delta);
               }
               previousScrollYRef.current = scrollY;
               scrollActiveRef.current = true;
@@ -231,6 +241,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             if (scrollActiveRef.current) {
               scrollActiveRef.current = false;
               previousScrollYRef.current = null;
+              scrollFilterRef.current.reset();
             }
 
             const pinching = isPinchGesture({ x: thumbTip.x, y: thumbTip.y }, { x: indexTip.x, y: indexTip.y });
