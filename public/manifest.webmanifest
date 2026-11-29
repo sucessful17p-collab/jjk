@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "MindVault — Personal Knowledge Continuity",
+  "short_name": "MindVault",
+  "description": "Private, offline-first, evidence-backed personal memory.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#071525",
+  "theme_color": "#071525",
+  "icons": [
+    { "src": "/mindvault-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/mindvault-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/mindvault-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

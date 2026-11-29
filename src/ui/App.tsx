@@ -25,8 +25,13 @@ import { AuditLogger } from '../audit/auditLogger';
 import { aggregateHybridLedger, formatByteCount } from '../audit/hybridLedger';
 import { AccessibilityCenter, type AccessibilityPreferences } from './components/AccessibilityCenter';
 import { HandsFreeController, type HandsFreeControllerHandle } from './components/HandsFreeController';
+import { isAndroidNative } from '../platform/nativeAI';
 
 type Appearance = 'light' | 'dark';
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
 const ACCESSIBILITY_DEFAULTS: AccessibilityPreferences = { textScale: 'standard', highContrast: false, reduceMotion: false, dwellEnabled: true, pointerMode: 'face' };
 
 function loadAccessibilityPreferences(): AccessibilityPreferences {
@@ -69,6 +74,9 @@ export const App: React.FC = () => {
   const [accessibilityPreferences, setAccessibilityPreferences] = useState<AccessibilityPreferences>(loadAccessibilityPreferences);
   const [headPointerActive, setHeadPointerActive] = useState(false);
   const [headPointerStatus, setHeadPointerStatus] = useState('Camera is off. Nothing is being tracked.');
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState(() => isAndroidNative() || window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
   const headPointerRef = useRef<HandsFreeControllerHandle>(null);
 
   const handleAccessibilityChange = (next: AccessibilityPreferences) => {
@@ -90,6 +98,35 @@ export const App: React.FC = () => {
     document.documentElement.dataset.highContrast = String(accessibilityPreferences.highContrast);
     document.documentElement.dataset.reduceMotion = String(accessibilityPreferences.reduceMotion);
   }, [accessibilityPreferences]);
+
+  useEffect(() => {
+    const handleBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const handleInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+      setShowInstallHelp(false);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) {
+      setShowInstallHelp(current => !current);
+      return;
+    }
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') setIsInstalled(true);
+    setInstallPrompt(null);
+  };
 
   // Global keyboard shortcuts (Ctrl+K or Cmd+K)
   useEffect(() => {
@@ -224,6 +261,12 @@ export const App: React.FC = () => {
         appearance={appearance}
         onToggleAppearance={() => setAppearance(current => current === 'light' ? 'dark' : 'light')}
       />
+
+      {!isInstalled && <div className="mx-auto mt-3 flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <p className="text-xs text-slate-400">Install MindVault for a home-screen app experience. Your encrypted vault stays on this device.</p>
+        <button type="button" onClick={() => void handleInstallApp()} className="rounded-lg border border-vault-electric/30 bg-vault-electric/10 px-3 py-2 text-xs font-semibold text-vault-electricLight hover:bg-vault-electric/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-electric">Install on this device</button>
+        {showInstallHelp && <p role="status" className="w-full rounded-lg border border-midnight-700 bg-midnight-900 p-3 text-xs text-slate-300">In Chrome, open the browser menu and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>. For an Android APK, use the latest <code>mindvault-android-debug</code> artifact in this repository’s GitHub Actions workflow.</p>}
+      </div>}
 
       <ModelPreflightModal
         isOpen={isPreflightOpen}

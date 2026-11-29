@@ -62,6 +62,10 @@ npm run android:run
 
 The native bridge uses Firebase AI Logic `ONLY_ON_DEVICE` locally and `ONLY_IN_CLOUD` for explicitly approved capsule requests. Capsule status and SHA-256 digest are rechecked natively; if the local model is unavailable, MindVault falls back only to its local processor. See [Android Firebase setup](docs/FIREBASE_SETUP.md#7-android-app) for setup and limits.
 
+### Install on a phone or tablet
+
+For a fast install, open the HTTPS MindVault site on the device and use **Install on this device** or the browser menu’s **Install app / Add to Home screen** action. The installable web app caches its application shell; the first visit and external model downloads still need network access. For the native Android app, each push to `master` builds a `mindvault-android-debug` APK artifact in GitHub Actions; download the artifact ZIP and install the APK on Android. See [Android and device installation](docs/ANDROID_INSTALL.md). The APK is a debug build for testing, not a Play Store release.
+
 The **Runtime Readiness & Verification** panel runs a harmless `ONLY_ON_DEVICE` probe and counts it as Firebase on-device verified only when Firebase AI Logic reports `on_device`. Browser Prompt API and offline processor results are shown as local fallbacks, not Firebase proof. The panel never sends a cloud test request; use a user-approved Context Capsule to exercise the live cloud route, and treat a present App Check key as configuration only until Firebase attestation and enforcement are verified.
 
 ---
