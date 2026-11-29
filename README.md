@@ -82,7 +82,7 @@ Sign Bridge is an experimental, user-controlled communication aid: record a sile
 
 ## Firewall Jutsu
 
-The optional Firewall Jutsu page recognizes a held Namaste → two-index-finger → Namaste sequence with local MediaPipe hand landmarks, then checks for pursed lips plus a microphone breath signal before showing its animated fire screen. Camera and microphone access are opt-in and remain local; this heuristic gesture aid may not recognize every hand pose or breathing pattern. Its demo code (`1234`) only dismisses the visual overlay and is not a security boundary; lock the vault to protect encrypted memories.
+Firewall Jutsu lives in **Access & Hands-free**, alongside the existing optional camera controls. It recognizes a held Namaste → two-index-finger → Namaste sequence with local MediaPipe hand landmarks, then checks for pursed lips plus a microphone breath signal before showing its animated fire screen. Users can save local landmark templates for both poses to calibrate camera framing and hand shape; these small numeric templates stay in browser storage and do not retrain MediaPipe or upload video. Camera and microphone access remain opt-in. Its demo code (`1234`) only dismisses the visual overlay and is not a security boundary; lock the vault to protect encrypted memories.
 
 ```mermaid
 flowchart LR

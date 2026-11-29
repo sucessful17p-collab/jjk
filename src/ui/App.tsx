@@ -389,11 +389,10 @@ export const App: React.FC = () => {
               onStartPointer={() => void headPointerRef.current?.start()}
               onStopPointer={() => headPointerRef.current?.stop()}
               onCalibratePointer={() => headPointerRef.current?.calibrate()}
+              onJutsuTriggered={() => setJutsuScreenLocked(true)}
             />}
 
             {activeTab === 'sign-bridge' && <SignBridge />}
-
-            {activeTab === 'firewall-jutsu' && <FirewallJutsu onTriggered={() => setJutsuScreenLocked(true)} />}
 
             {activeTab === 'demo' && (
               <DemoSuite

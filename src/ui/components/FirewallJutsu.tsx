@@ -6,6 +6,8 @@ const FACE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_lan
 const HAND_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm';
 const HOLD_MS = 900;
+const TEMPLATE_LANDMARKS = [0, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20];
+interface JutsuCalibration { namaste?: number[]; twoFingers?: number[]; breathRms?: number; mouthPucker?: number }
 type Stage = 'namaste-1' | 'two-fingers' | 'namaste-2' | 'blow';
 const STAGE_COPY: Record<Stage, string> = {
   'namaste-1': 'Step 1 of 4 · Hold your hands together in Namaste',
@@ -30,6 +32,35 @@ export function classifyFirewallPose(handSets: { x: number; y: number; z: number
   if (fingersExtended(a) && fingersExtended(b)) return 'namaste';
   if (indexExtended(a) && indexExtended(b) && otherFingersCurled(a) && otherFingersCurled(b)) return 'two-fingers';
   return null;
+}
+
+export function captureJutsuPoseTemplate(handSets: { x: number; y: number; z: number }[][]): number[] | null {
+  if (handSets.length < 2) return null;
+  const hands = [...handSets].sort((a, b) => a[0].x - b[0].x).slice(0, 2);
+  const span = Math.max(distance(hands[0][0], hands[1][0]), 0.08);
+  const centerX = (hands[0][0].x + hands[1][0].x) / 2;
+  const centerY = (hands[0][0].y + hands[1][0].y) / 2;
+  return hands.flatMap(hand => TEMPLATE_LANDMARKS.flatMap(i => [(hand[i].x - centerX) / span, (hand[i].y - centerY) / span]));
+}
+
+export function matchesJutsuPoseTemplate(handSets: { x: number; y: number; z: number }[][], template?: number[]): boolean {
+  const current = captureJutsuPoseTemplate(handSets);
+  if (!current || !template || current.length !== template.length) return false;
+  const rootMeanSquareError = Math.sqrt(current.reduce((sum, point, i) => sum + (point - template[i]) ** 2, 0) / current.length);
+  return rootMeanSquareError < 0.18;
+}
+
+function loadJutsuCalibration(): JutsuCalibration {
+  try {
+    const value = JSON.parse(localStorage.getItem('mindvault-jutsu-calibration') || '{}') as JutsuCalibration;
+    const valid = (points?: number[]) => Array.isArray(points) && points.length === 52 && points.every(Number.isFinite);
+    return {
+      ...(valid(value.namaste) ? { namaste: value.namaste } : {}),
+      ...(valid(value.twoFingers) ? { twoFingers: value.twoFingers } : {}),
+      ...(typeof value.breathRms === 'number' && Number.isFinite(value.breathRms) ? { breathRms: value.breathRms } : {}),
+      ...(typeof value.mouthPucker === 'number' && Number.isFinite(value.mouthPucker) ? { mouthPucker: value.mouthPucker } : {}),
+    };
+  } catch { return {}; }
 }
 
 export function FirewallJutsuOverlay({ onUnlock }: { onUnlock: () => void }) {
@@ -58,7 +89,7 @@ export function FirewallJutsuOverlay({ onUnlock }: { onUnlock: () => void }) {
   </div>;
 }
 
-export const FirewallJutsu: React.FC<{ onTriggered: () => void }> = ({ onTriggered }) => {
+export const FirewallJutsu: React.FC<{ onTriggered: () => void; disabled?: boolean }> = ({ onTriggered, disabled = false }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const handsRef = useRef<HandLandmarker | null>(null);
   const faceRef = useRef<FaceLandmarker | null>(null);
@@ -69,11 +100,19 @@ export const FirewallJutsu: React.FC<{ onTriggered: () => void }> = ({ onTrigger
   const stageRef = useRef<Stage>('namaste-1');
   const stageSinceRef = useRef<number | null>(null);
   const lastFrameRef = useRef(0);
+  const latestHandsRef = useRef<{ x: number; y: number; z: number }[][]>([]);
+  const poseSamplesRef = useRef<number[][]>([]);
+  const latestPuckerRef = useRef(0);
   const triggeredRef = useRef(false);
   const [running, setRunning] = useState(false);
+  const [handsReady, setHandsReady] = useState(false);
   const [stage, setStage] = useState<Stage>('namaste-1');
   const [status, setStatus] = useState('Camera and microphone are off. Nothing is being detected.');
   const [error, setError] = useState('');
+  const [calibration, setCalibration] = useState<JutsuCalibration>(loadJutsuCalibration);
+  const calibrationRef = useRef(calibration);
+
+  useEffect(() => { calibrationRef.current = calibration; try { localStorage.setItem('mindvault-jutsu-calibration', JSON.stringify(calibration)); } catch { /* calibration remains active for this session */ } }, [calibration]);
 
   const stop = () => {
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
@@ -84,6 +123,7 @@ export const FirewallJutsu: React.FC<{ onTriggered: () => void }> = ({ onTrigger
     if (videoRef.current) videoRef.current.srcObject = null;
     void audioContextRef.current?.close(); audioContextRef.current = null; analyserRef.current = null;
     setRunning(false);
+    setHandsReady(false);
     if (!triggeredRef.current) setStatus('Tracking stopped. Camera and microphone are off.');
   };
 
@@ -130,17 +170,27 @@ export const FirewallJutsu: React.FC<{ onTriggered: () => void }> = ({ onTrigger
         if (!handsRef.current || !faceRef.current || !videoRef.current || videoRef.current.readyState < 2 || now - lastFrameRef.current < 100) return;
         lastFrameRef.current = now;
         const hands = handsRef.current.detectForVideo(videoRef.current, now);
+        latestHandsRef.current = hands.landmarks;
+        setHandsReady(hands.landmarks.length >= 2);
+        const sampleVector = captureJutsuPoseTemplate(hands.landmarks);
+        if (sampleVector) poseSamplesRef.current = [...poseSamplesRef.current.slice(-5), sampleVector];
+        else poseSamplesRef.current = [];
         const face = faceRef.current.detectForVideo(videoRef.current, now);
+        latestPuckerRef.current = face.faceBlendshapes?.[0]?.categories.find(item => item.categoryName === 'mouthPucker')?.score || 0;
         const currentStage = stageRef.current;
         let condition = false;
-        if (currentStage === 'namaste-1' || currentStage === 'namaste-2') condition = classifyFirewallPose(hands.landmarks) === 'namaste';
-        else if (currentStage === 'two-fingers') condition = classifyFirewallPose(hands.landmarks) === 'two-fingers';
+        if (currentStage === 'namaste-1' || currentStage === 'namaste-2') condition = calibrationRef.current.namaste
+          ? matchesJutsuPoseTemplate(hands.landmarks, calibrationRef.current.namaste)
+          : classifyFirewallPose(hands.landmarks) === 'namaste';
+        else if (currentStage === 'two-fingers') condition = calibrationRef.current.twoFingers
+          ? matchesJutsuPoseTemplate(hands.landmarks, calibrationRef.current.twoFingers)
+          : classifyFirewallPose(hands.landmarks) === 'two-fingers';
         else {
-          const pucker = face.faceBlendshapes?.[0]?.categories.find(item => item.categoryName === 'mouthPucker')?.score || 0;
           analyser.getByteTimeDomainData(sample);
           let sum = 0; for (const point of sample) { const centered = (point - 128) / 128; sum += centered * centered; }
           const rms = Math.sqrt(sum / sample.length);
-          condition = pucker > 0.35 && rms > 0.035;
+          condition = latestPuckerRef.current > (calibrationRef.current.mouthPucker ?? 0.35)
+            && rms > (calibrationRef.current.breathRms ?? 0.035);
         }
         if (!condition) { stageSinceRef.current = null; return; }
         if (stageSinceRef.current === null) { stageSinceRef.current = now; return; }
@@ -159,25 +209,67 @@ export const FirewallJutsu: React.FC<{ onTriggered: () => void }> = ({ onTrigger
     }
   }
 
+  function savePoseTemplate(key: 'namaste' | 'twoFingers') {
+    const samples = poseSamplesRef.current;
+    if (!samples.length) return;
+    const average = samples[0].map((_, i) => samples.reduce((sum, sample) => sum + sample[i], 0) / samples.length);
+    setCalibration(previous => ({ ...previous, [key]: average }));
+    setStatus(`${key === 'namaste' ? 'Namaste' : 'Two-index'} pose calibrated from ${samples.length} recent camera frames.`);
+  }
+
+  async function calibrateBreath() {
+    const analyser = analyserRef.current;
+    if (!running || !analyser) return;
+    setError(''); setStatus('Blow steadily toward the microphone for 2 seconds to calibrate breath and lip-pucker thresholds…');
+    const sample = new Uint8Array(analyser.fftSize);
+    let peakRms = 0; let peakPucker = 0;
+    const startedAt = performance.now();
+    while (performance.now() - startedAt < 2200) {
+      analyser.getByteTimeDomainData(sample);
+      let sum = 0; for (const point of sample) { const centered = (point - 128) / 128; sum += centered * centered; }
+      peakRms = Math.max(peakRms, Math.sqrt(sum / sample.length));
+      peakPucker = Math.max(peakPucker, latestPuckerRef.current);
+      await new Promise(resolve => window.setTimeout(resolve, 80));
+    }
+    if (peakRms < 0.02 || peakPucker < 0.12) {
+      setError('Breath calibration was too quiet or lip pucker was not visible. Move closer to the mic, face the camera, and try again.');
+      setStatus('Breath calibration needs a stronger sample.'); return;
+    }
+    setCalibration(previous => ({ ...previous, breathRms: Math.max(0.012, peakRms * 0.48), mouthPucker: Math.max(0.12, peakPucker * 0.5) }));
+    setStatus('Breath and lip-pucker thresholds calibrated and saved on this device.');
+  }
+
   return <>
-    <main className="mx-auto max-w-4xl space-y-5" aria-labelledby="jutsu-heading">
+    <section className="space-y-5 rounded-2xl border border-orange-300/15 bg-midnight-900 p-5" aria-labelledby="jutsu-heading">
       <header className="rounded-2xl border border-orange-300/15 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-5 sm:p-7">
         <div className="flex items-center gap-3"><Flame className="h-8 w-8 text-orange-300" aria-hidden="true"/><div><h1 id="jutsu-heading" className="text-xl font-bold text-white">Firewall Jutsu</h1><p className="text-sm text-slate-400">An optional, on-device gesture ritual with a fire-screen effect</p></div></div>
-        <p className="mt-4 text-sm leading-6 text-slate-300">Hold Namaste → show the two-index-finger pose → Namaste again → purse your lips and blow. Each hand pose must be held briefly; the final step uses the camera and microphone locally. No frames or audio are recorded or uploaded.</p>
+        <p className="mt-4 text-sm leading-6 text-slate-300">Hold Namaste → show the two-index-finger pose → Namaste again → purse your lips and blow. Each hand pose must be held briefly; the final step uses the camera and microphone locally. No frames or audio are recorded or uploaded. You can calibrate your own two hand poses below to help account for camera angle and hand shape.</p>
         <p className="mt-2 text-xs text-amber-200">The 1234 code only dismisses the playful screen effect. It is not a security feature and does not protect vault data. Use the real vault lock for that.</p>
       </header>
       <div className="grid gap-5 md:grid-cols-[1.2fr_0.8fr]">
         <div className="space-y-3 rounded-2xl border border-slate-700 bg-slate-950 p-4">
           <video ref={videoRef} muted playsInline className="aspect-video w-full rounded-xl bg-black object-contain" aria-label="Local camera preview for gesture recognition"/>
           <p role="status" aria-live="polite" className="text-sm text-slate-300">{status}</p>
-          {!running ? <button onClick={() => void start()} className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-200"><Hand size={17}/>Start local tracking</button> : <button onClick={stop} className="rounded-xl border border-slate-600 px-4 py-2.5 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-200">Stop camera and microphone</button>}
+          {!running ? <button disabled={disabled} title={disabled ? 'Stop the hands-free pointer camera first.' : undefined} onClick={() => void start()} className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-200 disabled:cursor-not-allowed disabled:opacity-40"><Hand size={17}/>Start local tracking</button> : <button onClick={stop} className="rounded-xl border border-slate-600 px-4 py-2.5 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-200">Stop camera and microphone</button>}
+          {disabled && <p className="text-xs text-amber-200">Stop the active face/hand pointer before starting gesture calibration. Only one camera flow runs at a time.</p>}
         </div>
         <ol className="space-y-2 rounded-2xl border border-slate-700 bg-slate-950 p-4 text-sm">
           {(['namaste-1', 'two-fingers', 'namaste-2', 'blow'] as Stage[]).map((item, index) => <li key={item} aria-current={stage === item ? 'step' : undefined} className={`flex gap-3 rounded-xl p-3 ${stage === item ? 'bg-orange-400/10 text-orange-100 ring-1 ring-orange-300/30' : 'text-slate-400'}`}><span className="font-mono">0{index + 1}</span><span>{item === 'namaste-1' ? 'Namaste pose' : item === 'two-fingers' ? 'Two index fingers together' : item === 'namaste-2' ? 'Namaste again' : 'Pursed-lip blow'}</span></li>)}
           <li className="mt-3 flex items-center gap-2 border-t border-slate-800 pt-4 text-xs text-slate-400"><Wind size={15} aria-hidden="true"/>Breath detection is approximate and depends on mic placement and ambient noise.</li>
         </ol>
       </div>
+      <div className="rounded-xl border border-orange-300/20 bg-slate-950/70 p-4">
+        <h3 className="text-sm font-semibold text-white">Calibrate your hand poses</h3>
+        <p className="mt-1 text-xs leading-5 text-slate-400">Start local tracking, hold one pose in the preview, and save it. Repeat for the two-index pose. This stores only normalized landmark numbers in this browser; it does not upload video or retrain MediaPipe.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" disabled={!running || !handsReady} onClick={() => savePoseTemplate('namaste')} className="rounded-lg border border-orange-300/30 px-3 py-2 text-xs text-orange-100 disabled:opacity-40">{calibration.namaste ? 'Relearn Namaste' : 'Save current Namaste pose'}</button>
+          <button type="button" disabled={!running || !handsReady} onClick={() => savePoseTemplate('twoFingers')} className="rounded-lg border border-orange-300/30 px-3 py-2 text-xs text-orange-100 disabled:opacity-40">{calibration.twoFingers ? 'Relearn two-index pose' : 'Save current two-index pose'}</button>
+          <button type="button" disabled={!running} onClick={() => void calibrateBreath()} className="rounded-lg border border-cyan-300/30 px-3 py-2 text-xs text-cyan-100 disabled:opacity-40">{calibration.breathRms ? 'Relearn breath signal' : 'Calibrate breath signal'}</button>
+          {(calibration.namaste || calibration.twoFingers) && <button type="button" onClick={() => setCalibration({})} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Clear calibration</button>}
+        </div>
+        <p className="mt-2 text-[11px] text-slate-400">Saved locally: {calibration.namaste ? 'Namaste' : 'no Namaste template'} · {calibration.twoFingers ? 'two-index pose' : 'no two-index template'} · {calibration.breathRms ? 'breath calibrated' : 'default breath threshold'}</p>
+      </div>
       {error && <p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-100">{error}</p>}
-    </main>
+    </section>
   </>;
 };

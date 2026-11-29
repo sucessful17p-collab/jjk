@@ -1,5 +1,8 @@
-import React from 'react';
-import { Accessibility, Camera, Contrast, MousePointer2, RotateCcw, Type, Hand } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Accessibility, Camera, Contrast, MousePointer2, RotateCcw, Type, Hand, Smartphone, ExternalLink, CheckCircle2, AlertCircle } from 'lucide-react';
+import { FirewallJutsu } from './FirewallJutsu';
+import { isAndroidNative } from '../../platform/nativeAI';
+import { HandsFreeOverlay, checkSystemWideCapabilities } from '../../platform/handsFreeOverlay';
 
 export interface AccessibilityPreferences {
   textScale: 'standard' | 'large' | 'largest';
@@ -22,9 +25,21 @@ interface Props {
   onStartPointer: () => void;
   onStopPointer: () => void;
   onCalibratePointer: () => void;
+  onJutsuTriggered: () => void;
 }
 
-export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreferencesChange, headPointerActive, headPointerStatus, headPointerMode, onPointerModeChange, onStartPointer, onStopPointer, onCalibratePointer }) => {
+export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreferencesChange, headPointerActive, headPointerStatus, headPointerMode, onPointerModeChange, onStartPointer, onStopPointer, onCalibratePointer, onJutsuTriggered }) => {
+  const [androidCaps, setAndroidCaps] = useState({ isNative: false, accessibilityEnabled: false, overlayGranted: false });
+
+  const refreshAndroidCaps = async () => {
+    const caps = await checkSystemWideCapabilities();
+    setAndroidCaps(caps);
+  };
+
+  useEffect(() => {
+    void refreshAndroidCaps();
+  }, []);
+
   const update = (partial: Partial<AccessibilityPreferences>) => onPreferencesChange({ ...preferences, ...partial });
   return <div className="space-y-5" aria-labelledby="accessibility-title">
     <section className="rounded-2xl border border-vault-electric/25 bg-midnight-900 p-5 shadow-xl">
@@ -79,5 +94,67 @@ export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreference
       <p className="mt-1 text-[11px] text-slate-400">{headPointerMode === 'hand' ? 'Two-hand zoom adjusts this app’s page scale; use the slider to reset or fine-tune it.' : 'Adjust page scale for easier reading.'}</p>
       <p className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-[11px] leading-relaxed text-amber-100">This is an optional access aid, not a medical or assistive-device replacement. Hand size, movement, lighting, and camera placement vary; if tracking feels tiring or inaccurate, stop it and use the keyboard or another assistive technology.</p>
     </section>
+
+    {isAndroidNative() && (
+      <section className="rounded-2xl border border-vault-electric/30 bg-midnight-900 p-5 shadow-xl" aria-labelledby="android-system-wide-title">
+        <div className="flex items-center gap-2 text-vault-electricLight">
+          <Smartphone className="h-5 w-5" />
+          <h3 id="android-system-wide-title" className="text-sm font-semibold text-white">System-Wide Android Pointer (Any App)</h3>
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-slate-300">
+          Control any app on your Android phone using the floating hands-free cursor and gesture clicks. This requires enabling the MindVault Accessibility Service and Display Over Other Apps permission in Android system settings.
+        </p>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 text-xs">
+          <div className="rounded-xl border border-midnight-800 bg-midnight-950 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-slate-200">Accessibility Service</span>
+              {androidCaps.accessibilityEnabled ? (
+                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-mono"><CheckCircle2 className="h-3.5 w-3.5" />Active</span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[11px] text-amber-400 font-mono"><AlertCircle className="h-3.5 w-3.5" />Inactive</span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-400">Allows dispatching taps and gestures across any app on your phone.</p>
+            <button
+              type="button"
+              onClick={() => {
+                HandsFreeOverlay.openAccessibilitySettings();
+                setTimeout(refreshAndroidCaps, 1500);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-vault-electric/30 bg-vault-electric/10 px-3 py-1.5 text-xs text-vault-electricLight hover:bg-vault-electric/20"
+            >
+              <ExternalLink className="h-3 w-3" />
+              <span>Configure in Android Settings</span>
+            </button>
+          </div>
+
+          <div className="rounded-xl border border-midnight-800 bg-midnight-950 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-slate-200">Display Over Other Apps</span>
+              {androidCaps.overlayGranted ? (
+                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-mono"><CheckCircle2 className="h-3.5 w-3.5" />Granted</span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[11px] text-amber-400 font-mono"><AlertCircle className="h-3.5 w-3.5" />Not granted</span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-400">Allows the pointer to float above all other open apps.</p>
+            <button
+              type="button"
+              onClick={() => {
+                HandsFreeOverlay.requestOverlayPermission();
+                setTimeout(refreshAndroidCaps, 1500);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-vault-electric/30 bg-vault-electric/10 px-3 py-1.5 text-xs text-vault-electricLight hover:bg-vault-electric/20"
+            >
+              <ExternalLink className="h-3 w-3" />
+              <span>Grant Overlay Permission</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    )}
+
+    <FirewallJutsu onTriggered={onJutsuTriggered} disabled={headPointerActive} />
   </div>;
 };
