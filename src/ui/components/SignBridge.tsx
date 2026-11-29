@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Globe2, MessageSquareText, ShieldCheck, Square, Video } from 'lucide-react';
 import { CapsuleGuard } from '../../capsule/capsuleGuard';
 import { CapsuleBuilder } from '../../capsule/capsuleBuilder';
@@ -6,6 +6,7 @@ import { sha256 } from '../../crypto/hashing';
 import { isCloudConfigured } from '../../config/firebase';
 import { interpretSignClip, searchFromApprovedText, type SignInterpretation, type WebAnswer } from '../../ai/signBridge';
 import type { ContextCapsule } from '../../types';
+import { LiveASLQuery } from './LiveASLQuery';
 
 const LANGUAGES = ['American Sign Language (ASL)', 'Indian Sign Language (ISL)', 'British Sign Language (BSL)', 'Other / unsure'];
 const MAX_CLIP_BYTES = 12 * 1024 * 1024;
@@ -137,13 +138,27 @@ export const SignBridge: React.FC = () => {
     finally { setBusy(false); }
   }
 
-  const cloudUnavailable = !isCloudConfigured() || !navigator.onLine;
+  const cloudUnavailable = !isCloudConfigured() || !navigator.onLine || !import.meta.env.VITE_RECAPTCHA_SITE_KEY;
+  const updateLiveQuery = useCallback((value: string) => {
+    setQuestion(value);
+    setQuestionCapsule(null);
+    setSearchAnswer(null);
+  }, []);
   return <section className="mx-auto max-w-4xl space-y-5" aria-labelledby="sign-bridge-title">
     <header className="rounded-2xl border border-vault-electric/20 bg-gradient-to-br from-midnight-900 to-midnight-850 p-5 sm:p-7">
-      <div className="flex items-center gap-3"><div className="rounded-xl bg-vault-electric/15 p-3 text-vault-electricLight"><MessageSquareText aria-hidden="true"/></div><div><h1 id="sign-bridge-title" className="text-xl font-bold text-white">Sign Bridge</h1><p className="text-sm text-slate-400">A user-controlled communication aid for sign-language clips</p></div></div>
-      <p className="mt-4 max-w-3xl text-sm leading-6 text-slate-300">Record a short clip, review it, and explicitly approve the exact clip for an experimental AI interpretation. Correct the result before choosing to send a separate search question. This is not certified sign-language translation; interpretations can miss grammar, context, regional signs, and motion.</p>
-      <p className="mt-3 flex items-center gap-2 text-xs text-emerald-200"><ShieldCheck size={15} aria-hidden="true"/>Video stays in memory on this page until approval; no audio, upload, or recording occurs before you start.</p>
+      <div className="flex items-center gap-3"><div className="rounded-xl bg-vault-electric/15 p-3 text-vault-electricLight"><MessageSquareText aria-hidden="true"/></div><div><h1 id="sign-bridge-title" className="text-xl font-bold text-white">Sign Bridge</h1><p className="text-sm text-slate-400">On-device ASL words and user-approved AI search</p></div></div>
+      <p className="mt-4 max-w-3xl text-sm leading-6 text-slate-300">Sign words to build an editable query on-device, or record a short clip for experimental interpretation. Review the text and explicitly approve a separate capsule before Gemini search. Sign Bridge is not a certified sign-language translator; it can miss grammar, context, regional signs, and motion.</p>
+      <p className="mt-3 flex items-center gap-2 text-xs text-emerald-200"><ShieldCheck size={15} aria-hidden="true"/>The live recognizer processes camera frames locally and requests no audio. Clip recording and cloud processing require separate actions and consent.</p>
     </header>
+
+    <LiveASLQuery onQueryChange={updateLiveQuery}/>
+    {!interpretation && <div className="space-y-3 rounded-2xl border border-midnight-700 bg-midnight-900 p-4 sm:p-5">
+      <div><h2 className="font-semibold text-white">Review and ask Gemini</h2><p className="mt-1 text-xs text-slate-400">The recognized text is editable. Nothing is sent until you review and approve this exact search capsule.</p></div>
+      <textarea aria-label="Review and edit the sign query before sending to Gemini" rows={3} maxLength={2000} value={question} onChange={e => { setQuestion(e.target.value); setQuestionCapsule(null); setSearchAnswer(null); }} className="w-full rounded-xl border border-midnight-700 bg-midnight-850 p-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-electric" placeholder="Your signed query will appear here."/>
+      {!questionCapsule ? <button disabled={busy || cloudUnavailable || !question.trim()} onClick={() => void prepareQuestionCapsule()} className="inline-flex items-center gap-2 rounded-lg border border-vault-electric/40 px-3 py-2 text-sm text-vault-electricLight disabled:opacity-50"><Globe2 size={16}/>Review search capsule</button> : <div className="space-y-2 rounded-lg border border-vault-electric/20 p-3"><p className="text-xs text-slate-300">Exact outgoing text: “{questionCapsule.selectedExcerpts[0]}”</p><p className="break-all font-mono text-[10px] text-slate-500">SHA-256 · {questionCapsule.payloadDigest}</p><button disabled={busy || cloudUnavailable || questionCapsule.status !== 'awaiting_approval'} onClick={() => void approveAndSearch()} className="rounded-lg bg-vault-electric px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Searching…' : 'Approve capsule and ask Gemini'}</button></div>}
+      {searchAnswer && <div className="space-y-2 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-3"><p className="text-xs text-vault-electricLight">{searchAnswer.source} · {searchAnswer.durationMs} ms · Firebase AI Logic + Google Search grounding</p><p className="whitespace-pre-wrap text-sm leading-6 text-slate-200">{searchAnswer.text}</p>{searchAnswer.sources.length ? <ul className="list-inside list-disc space-y-1 text-xs">{searchAnswer.sources.map(source => <li key={source.uri}><a className="text-cyan-200 underline" href={source.uri} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ul> : <p className="text-xs text-amber-100">No grounded source links were returned for this answer.</p>}</div>}
+      {cloudUnavailable && <p role="status" className="text-xs text-amber-200">Gemini search is disabled until the app is online with Firebase web configuration and an App Check site key. Firebase must also accept this site's registered App Check attestation.</p>}
+    </div>}
 
     <div className="grid gap-5 md:grid-cols-2">
       <div className="space-y-3 rounded-2xl border border-midnight-700 bg-midnight-900 p-4">
