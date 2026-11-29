@@ -26,6 +26,7 @@ import { aggregateHybridLedger, formatByteCount } from '../audit/hybridLedger';
 import { AccessibilityCenter, type AccessibilityPreferences } from './components/AccessibilityCenter';
 import { HandsFreeController, type HandsFreeControllerHandle } from './components/HandsFreeController';
 import { SignBridge } from './components/SignBridge';
+import { FirewallJutsu, FirewallJutsuOverlay } from './components/FirewallJutsu';
 import { isAndroidNative } from '../platform/nativeAI';
 
 type Appearance = 'light' | 'dark';
@@ -81,6 +82,7 @@ export const App: React.FC = () => {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(() => isAndroidNative() || window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [jutsuScreenLocked, setJutsuScreenLocked] = useState(false);
   const headPointerRef = useRef<HandsFreeControllerHandle>(null);
 
   const handleAccessibilityChange = (next: AccessibilityPreferences) => {
@@ -178,6 +180,7 @@ export const App: React.FC = () => {
     // Register auto-lock listener
     const unregister = vault.registerLockListener(() => {
       setIsUnlocked(false);
+      setJutsuScreenLocked(false);
       setMemories([]);
       searchIndex.clear();
     });
@@ -390,6 +393,8 @@ export const App: React.FC = () => {
 
             {activeTab === 'sign-bridge' && <SignBridge />}
 
+            {activeTab === 'firewall-jutsu' && <FirewallJutsu onTriggered={() => setJutsuScreenLocked(true)} />}
+
             {activeTab === 'demo' && (
               <DemoSuite
                 onDatasetReloaded={loadDecryptedMemories}
@@ -400,6 +405,8 @@ export const App: React.FC = () => {
           </div>
         )}
       </main>
+
+      {isUnlocked && jutsuScreenLocked && <FirewallJutsuOverlay onUnlock={() => setJutsuScreenLocked(false)} />}
 
       {/* Subtle Footer */}
       <footer className="border-t border-midnight-900 py-4 text-center text-[11px] font-mono text-slate-600">

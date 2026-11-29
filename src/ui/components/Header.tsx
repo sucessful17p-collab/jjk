@@ -16,6 +16,7 @@ import {
   Moon,
   Accessibility,
   MessageSquareText,
+  Flame,
 } from 'lucide-react';
 import type { DeviceCapabilities } from '../../ai/capabilityResolver';
 
@@ -55,6 +56,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'privacy', label: 'Privacy & Audit', icon: Shield },
     { id: 'accessibility', label: 'Access & Hands-free', icon: Accessibility },
     { id: 'sign-bridge', label: 'Sign Bridge', icon: MessageSquareText },
+    { id: 'firewall-jutsu', label: 'Firewall Jutsu', icon: Flame },
     { id: 'demo', label: 'Demo Suite', icon: Sliders },
   ];
 

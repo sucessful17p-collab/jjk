@@ -391,3 +391,22 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgb(var(--mv-midnight-500));
 }
+/* Local-only Firewall Jutsu screen effect. */
+.jutsu-flames { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.jutsu-flames span {
+  position: absolute; bottom: -20%; left: var(--left, 50%); width: clamp(5rem, 13vw, 10rem); aspect-ratio: .7;
+  border-radius: 65% 35% 55% 45%; opacity: 0; filter: blur(3px);
+  background: radial-gradient(ellipse at 50% 75%, #fff7ae 0 9%, #ffc247 22%, #ff5b24 48%, #bd1838 70%, transparent 73%);
+  transform: rotate(var(--tilt, 0deg)); animation: jutsu-rise 2.25s ease-out infinite;
+}
+.jutsu-flames span:nth-child(1) { --left: 8%; --tilt: -10deg; animation-delay: 0s; }
+.jutsu-flames span:nth-child(2) { --left: 28%; --tilt: 8deg; animation-delay: .45s; }
+.jutsu-flames span:nth-child(3) { --left: 48%; --tilt: -5deg; animation-delay: .2s; }
+.jutsu-flames span:nth-child(4) { --left: 68%; --tilt: 12deg; animation-delay: .7s; }
+.jutsu-flames span:nth-child(5) { --left: 86%; --tilt: -8deg; animation-delay: .9s; }
+@keyframes jutsu-rise {
+  0% { opacity: 0; transform: translateY(0) scale(.65) rotate(var(--tilt)); }
+  18% { opacity: .8; }
+  100% { opacity: 0; transform: translateY(-115vh) scale(1.5) rotate(calc(var(--tilt) * -1)); }
+}
+@media (prefers-reduced-motion: reduce) { .jutsu-flames span { animation: none; opacity: .25; } }

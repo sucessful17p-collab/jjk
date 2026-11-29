@@ -80,6 +80,10 @@ MindVault answers from your unlocked notes locally first and shows exact source 
 
 Sign Bridge is an experimental, user-controlled communication aid: record a silent clip of up to 10 seconds, review it locally, and approve the exact SHA-256-locked video capsule before Firebase AI Logic sends it to Gemini. The interpretation is explicitly best-effort, editable, and not a certified translation; private or sensitive content should not be sent. A separate review and capsule approval is required before the corrected text can be used for Google Search grounding, and returned source links and required Search suggestions are displayed when provided.
 
+## Firewall Jutsu
+
+The optional Firewall Jutsu page recognizes a held Namaste → two-index-finger → Namaste sequence with local MediaPipe hand landmarks, then checks for pursed lips plus a microphone breath signal before showing its animated fire screen. Camera and microphone access are opt-in and remain local; this heuristic gesture aid may not recognize every hand pose or breathing pattern. Its demo code (`1234`) only dismisses the visual overlay and is not a security boundary; lock the vault to protect encrypted memories.
+
 ```mermaid
 flowchart LR
   Q[Question] --> L[Local retrieval and answer]
