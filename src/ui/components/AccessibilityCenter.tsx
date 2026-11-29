@@ -1,11 +1,12 @@
 import React from 'react';
-import { Accessibility, Camera, Contrast, MousePointer2, RotateCcw, Type } from 'lucide-react';
+import { Accessibility, Camera, Contrast, MousePointer2, RotateCcw, Type, Hand } from 'lucide-react';
 
 export interface AccessibilityPreferences {
   textScale: 'standard' | 'large' | 'largest';
   highContrast: boolean;
   reduceMotion: boolean;
   dwellEnabled: boolean;
+  pointerMode: 'face' | 'hand';
 }
 
 interface Props {
@@ -13,12 +14,13 @@ interface Props {
   onPreferencesChange: (next: AccessibilityPreferences) => void;
   headPointerActive: boolean;
   headPointerStatus: string;
+  onPointerModeChange: (mode: 'face' | 'hand') => void;
   onStartPointer: () => void;
   onStopPointer: () => void;
   onCalibratePointer: () => void;
 }
 
-export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreferencesChange, headPointerActive, headPointerStatus, onStartPointer, onStopPointer, onCalibratePointer }) => {
+export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreferencesChange, headPointerActive, headPointerStatus, onPointerModeChange, onStartPointer, onStopPointer, onCalibratePointer }) => {
   const update = (partial: Partial<AccessibilityPreferences>) => onPreferencesChange({ ...preferences, ...partial });
   return <div className="space-y-5" aria-labelledby="accessibility-title">
     <section className="rounded-2xl border border-vault-electric/25 bg-midnight-900 p-5 shadow-xl">
@@ -41,17 +43,30 @@ export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreference
     </section>
 
     <section className="head-pointer-section rounded-2xl border border-cyan-300/20 bg-midnight-900 p-5 shadow-xl" aria-labelledby="head-pointer-title">
-      <div className="flex flex-wrap items-center gap-2 text-cyan-100"><MousePointer2 className="h-4 w-4"/><h3 id="head-pointer-title" className="text-sm font-semibold">Optional head pointer</h3><span className="ml-auto rounded-full border border-cyan-300/25 px-2 py-1 text-[10px]">MediaPipe Face Landmarker · on-device</span></div>
-      <p className="mt-2 max-w-3xl text-xs leading-relaxed text-slate-300">Move your head to move a pointer. Hold it over a control for 1.4 seconds to select. No face identity is created and no camera frames are uploaded or recorded. The first start downloads the MediaPipe vision runtime and model from Google-hosted endpoints; camera access begins only after you press Start and approve the browser prompt. Use HTTPS or localhost.</p>
+      <div className="flex flex-wrap items-center gap-2 text-cyan-100"><MousePointer2 className="h-4 w-4"/><h3 id="head-pointer-title" className="text-sm font-semibold">Optional hands-free screen control</h3><span className="ml-auto rounded-full border border-cyan-300/25 px-2 py-1 text-[10px]">MediaPipe · on-device</span></div>
+      <p className="mt-2 max-w-3xl text-xs leading-relaxed text-slate-300">Choose face or hand tracking, then move the pointer with your head or index finger. Face mode selects by holding still over a control; hand mode selects with a thumb-and-index pinch. No face identity or hand identity is created, and camera frames are not uploaded or recorded. The first start downloads the MediaPipe runtime and selected model; camera access begins only after you press Start and approve the browser prompt. Use HTTPS or localhost.</p>
+      <fieldset className="mt-4" disabled={headPointerActive}>
+        <legend className="mb-2 text-xs font-semibold text-slate-200">Choose pointer control</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-midnight-700 bg-midnight-950 p-3 text-xs text-slate-200 has-[:checked]:border-cyan-300/60 has-[:checked]:bg-cyan-300/10 focus-within:ring-2 focus-within:ring-cyan-200">
+            <input type="radio" name="hands-free-mode" value="face" checked={preferences.pointerMode === 'face'} onChange={() => onPointerModeChange('face')} className="mt-0.5" />
+            <span><span className="flex items-center gap-1.5 font-semibold"><MousePointer2 className="h-3.5 w-3.5"/>Face pointer</span><span className="mt-1 block text-[11px] text-slate-400">Move your head; dwell over a control to select.</span></span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-midnight-700 bg-midnight-950 p-3 text-xs text-slate-200 has-[:checked]:border-cyan-300/60 has-[:checked]:bg-cyan-300/10 focus-within:ring-2 focus-within:ring-cyan-200">
+            <input type="radio" name="hands-free-mode" value="hand" checked={preferences.pointerMode === 'hand'} onChange={() => onPointerModeChange('hand')} className="mt-0.5" />
+            <span><span className="flex items-center gap-1.5 font-semibold"><Hand className="h-3.5 w-3.5"/>Hand pointer</span><span className="mt-1 block text-[11px] text-slate-400">Point with your index finger; pinch thumb and index to select.</span></span>
+          </label>
+        </div>
+      </fieldset>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        {!headPointerActive ? <button type="button" onClick={onStartPointer} className="inline-flex items-center gap-2 rounded-xl border border-cyan-300/30 bg-cyan-300/10 px-4 py-2.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-300/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"><Camera className="h-4 w-4"/>Start head pointer</button> : <>
+        {!headPointerActive ? <button type="button" onClick={onStartPointer} className="inline-flex items-center gap-2 rounded-xl border border-cyan-300/30 bg-cyan-300/10 px-4 py-2.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-300/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"><Camera className="h-4 w-4"/>Start {preferences.pointerMode === 'hand' ? 'hand' : 'face'} pointer</button> : <>
           <button type="button" onClick={onStopPointer} className="inline-flex items-center gap-2 rounded-xl border border-rose-300/30 px-4 py-2.5 text-xs font-semibold text-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-200">Stop camera and pointer</button>
           <button type="button" onClick={onCalibratePointer} className="inline-flex items-center gap-2 rounded-xl border border-midnight-700 px-4 py-2.5 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"><RotateCcw className="h-3.5 w-3.5"/>Re-center pointer</button>
         </>}
         <span role="status" aria-live="polite" className="text-xs text-slate-300">{headPointerStatus}</span>
       </div>
-      <label className="mt-4 flex items-start gap-3 text-xs text-slate-200"><input type="checkbox" checked={preferences.dwellEnabled} disabled={!headPointerActive} onChange={event => update({ dwellEnabled: event.target.checked })} className="mt-0.5"/><span>Enable dwell-to-select<span className="mt-0.5 block text-[11px] text-slate-400">When off, the pointer moves but will not activate controls.</span></span></label>
-      <p className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-[11px] leading-relaxed text-amber-100">This is an optional access aid, not a medical or assistive-device replacement. Head movement and camera placement vary; if tracking feels tiring or inaccurate, stop it and use the keyboard or another assistive technology.</p>
+      <label className="mt-4 flex items-start gap-3 text-xs text-slate-200"><input type="checkbox" checked={preferences.dwellEnabled} disabled={!headPointerActive} onChange={event => update({ dwellEnabled: event.target.checked })} className="mt-0.5"/><span>{preferences.pointerMode === 'hand' ? 'Enable pinch-to-select' : 'Enable dwell-to-select'}<span className="mt-0.5 block text-[11px] text-slate-400">When off, the pointer moves but will not activate controls.</span></span></label>
+      <p className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-[11px] leading-relaxed text-amber-100">This is an optional access aid, not a medical or assistive-device replacement. Hand size, movement, lighting, and camera placement vary; if tracking feels tiring or inaccurate, stop it and use the keyboard or another assistive technology.</p>
     </section>
   </div>;
 };

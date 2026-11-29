@@ -1,6 +1,6 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import type { FaceLandmarker } from '@mediapipe/tasks-vision';
-import { OneEuroFilter, mapHeadPosition, type Point2D } from '../../accessibility/headPointerMath';
+import type { FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
+import { isPinchGesture, mapHandPosition, OneEuroFilter, mapHeadPosition, type Point2D } from '../../accessibility/headPointerMath';
 
 export interface HandsFreeControllerHandle {
   start: () => void;
@@ -11,12 +11,14 @@ export interface HandsFreeControllerHandle {
 interface Props {
   active: boolean;
   dwellEnabled: boolean;
+  mode: 'face' | 'hand';
   onStatus: (status: string) => void;
   onActiveChange: (active: boolean) => void;
 }
 
 const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
 const FACE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const HAND_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
 function describeStartupError(error: unknown): string {
   if (error instanceof Error) return `${error.name}: ${error.message || '(no error message)'}`;
@@ -27,10 +29,11 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, onStatus, onActiveChange }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, onStatus, onActiveChange }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
+  const handDetectorRef = useRef<HandLandmarker | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const frameRef = useRef<number | null>(null);
   const stoppedRef = useRef(false);
@@ -45,6 +48,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const dwellStartedRef = useRef(0);
   const dwellFiredRef = useRef<Element | null>(null);
   const lastStatusRef = useRef('');
+  const pinchActiveRef = useRef(false);
 
   const setStatus = (status: string) => {
     if (lastStatusRef.current === status) return;
@@ -60,6 +64,8 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     frameRef.current = null;
     detectorRef.current?.close();
     detectorRef.current = null;
+    handDetectorRef.current?.close();
+    handDetectorRef.current = null;
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
@@ -67,6 +73,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     latestNoseRef.current = null;
     dwellTargetRef.current = null;
     dwellFiredRef.current = null;
+    pinchActiveRef.current = false;
     filterXRef.current.reset();
     filterYRef.current.reset();
     if (cursorRef.current) cursorRef.current.style.display = 'none';
@@ -99,6 +106,71 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
       startupStage = 'downloading MediaPipe WebAssembly runtime';
       const vision = await visionRuntime.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm');
       if (stoppedRef.current) { startingRef.current = false; return; }
+      if (mode === 'hand') {
+        startupStage = 'downloading the hand model';
+        setStatus('Downloading hand landmark model from Google…');
+        const modelResponse = await fetch(HAND_MODEL_URL, { mode: 'cors', credentials: 'omit' });
+        if (!modelResponse.ok) throw new Error(`Hand model download returned HTTP ${modelResponse.status}. Check access to storage.googleapis.com.`);
+        const modelBuffer = new Uint8Array(await modelResponse.arrayBuffer());
+        if (modelBuffer.byteLength === 0) throw new Error('Hand model download returned an empty file.');
+        if (stoppedRef.current) { startingRef.current = false; return; }
+        startupStage = 'initializing the local hand model';
+        const detector = await visionRuntime.HandLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetBuffer: modelBuffer, delegate: 'CPU' },
+          runningMode: 'VIDEO',
+          numHands: 1,
+        });
+        if (stoppedRef.current) { detector.close(); startingRef.current = false; return; }
+        handDetectorRef.current = detector;
+        if (cursorRef.current) cursorRef.current.style.display = 'block';
+        pinchActiveRef.current = false;
+        setStatus('Hand found? Point with your index finger; pinch thumb and index to select.');
+
+        const processHandFrame = (now: number) => {
+          if (stoppedRef.current) return;
+          frameRef.current = requestAnimationFrame(processHandFrame);
+          if (!handDetectorRef.current || !videoRef.current || videoRef.current.readyState < 2 || now - lastFrameRef.current < 75) return;
+          lastFrameRef.current = now;
+          try {
+            const result = handDetectorRef.current.detectForVideo(videoRef.current, now);
+            const landmarks = result.landmarks[0];
+            const indexTip = landmarks?.[8];
+            const thumbTip = landmarks?.[4];
+            if (!indexTip || !thumbTip) {
+              setStatus('No hand detected. Keep one hand visible and adjust lighting or camera position.');
+              pinchActiveRef.current = false;
+              if (cursorRef.current) cursorRef.current.style.display = 'none';
+              return;
+            }
+            const mapped = mapHandPosition({ x: indexTip.x, y: indexTip.y }, window.innerWidth, window.innerHeight);
+            const point = {
+              x: filterXRef.current.filter(mapped.x, now),
+              y: filterYRef.current.filter(mapped.y, now),
+            };
+            if (cursorRef.current) {
+              cursorRef.current.style.display = 'block';
+              cursorRef.current.style.transform = `translate3d(${point.x}px, ${point.y}px, 0)`;
+            }
+            const pinching = isPinchGesture({ x: thumbTip.x, y: thumbTip.y }, { x: indexTip.x, y: indexTip.y });
+            if (pinching && !pinchActiveRef.current && dwellEnabled) {
+              const target = document.elementFromPoint(point.x, point.y)?.closest(FOCUSABLE) || null;
+              if (target && !target.closest('[data-head-pointer-ignore="true"]')) {
+                if (target instanceof HTMLElement) target.click();
+                const label = (target.getAttribute('aria-label') || target.textContent || 'control').trim().replace(/\s+/g, ' ').slice(0, 48);
+                setStatus(`Pinch selected ${label}. Release before selecting again.`);
+              }
+            }
+            pinchActiveRef.current = pinching;
+            if (!pinching) setStatus(dwellEnabled ? 'Hand pointer active. Point with your index finger; pinch to select.' : 'Hand pointer active. Selection is off; enable gesture-to-select to use pinch.');
+          } catch (error) {
+            console.warn('Local hand tracking frame failed.', error);
+          }
+        };
+        frameRef.current = requestAnimationFrame(processHandFrame);
+        startingRef.current = false;
+        setStatus('Hand pointer active. Point with your index finger; pinch thumb and index to select.');
+        return;
+      }
       startupStage = 'downloading the face model';
       setStatus('Downloading face model from Google…');
       const modelResponse = await fetch(FACE_MODEL_URL, { mode: 'cors', credentials: 'omit' });
@@ -213,7 +285,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   return <>
     <div className={`${active ? 'fixed bottom-4 right-4 z-[90] w-44 rounded-xl border border-cyan-300/40 bg-midnight-950 p-2 shadow-2xl' : 'hidden'}`}>
       <video ref={videoRef} muted playsInline aria-label="Live local camera preview for hands-free pointer" className="h-24 w-full rounded-lg bg-black object-cover [transform:scaleX(-1)]" />
-      <p className="mt-1 text-[9px] text-cyan-100">Camera active · processed on this device · not recorded</p>
+      <p className="mt-1 text-[9px] text-cyan-100">Camera active · {mode === 'hand' ? 'hand landmarks' : 'face landmarks'} processed on this device · not recorded</p>
       <button type="button" onClick={stop} className="mt-2 w-full rounded-lg border border-rose-300/35 px-2 py-1.5 text-[11px] font-semibold text-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">Stop camera and pointer</button>
     </div>
     <div ref={cursorRef} aria-hidden="true" data-head-pointer-ignore="true" className="head-pointer-cursor fixed left-0 top-0 z-[100] hidden h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-cyan-200 bg-cyan-300/25 shadow-[0_0_0_4px_rgba(8,145,178,.25),0_0_22px_rgba(34,211,238,.7)] pointer-events-none" />

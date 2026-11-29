@@ -40,6 +40,19 @@ export interface MemoryVersion {
   title: string;
 }
 
+export interface CaptureProvenance {
+  type: 'manual' | 'webpage';
+  capturedAt: number;
+  reason: string;
+  sourceUrl?: string;
+  sourceTitle?: string;
+  /** Exact selected excerpt supplied by the source page. */
+  excerpt?: string;
+  captureSignal?: 'manual' | 'highlighted_selection';
+  excerptTruncated?: boolean;
+  localSummary?: string;
+}
+
 export interface EncryptedRecord {
   id: string;
   ciphertext: string; // Base64 AES-GCM-256
@@ -61,6 +74,7 @@ export interface Memory {
   isArchived: boolean;
   version: number;
   history?: MemoryVersion[];
+  capture?: CaptureProvenance;
   /** User-marked or conservatively detected local-only classification. */
   localOnly?: boolean;
 }
@@ -119,7 +133,7 @@ export interface AuditEvent {
   id: string;
   requestId: string;
   taskType: string;
-  provider: "CHROME_PROMPT_API" | "FIREBASE_AI_LOGIC" | "FIREBASE_AI_LOGIC_ON_DEVICE" | "SIMULATED_TEST";
+  provider: "CHROME_PROMPT_API" | "FIREBASE_AI_LOGIC" | "FIREBASE_AI_LOGIC_ON_DEVICE" | "LOCAL_RULE_PROCESSOR" | "SIMULATED_TEST";
   requestedMode: PrivacyMode;
   actualSource: InferenceSource;
   modelId: string;

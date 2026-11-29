@@ -15,7 +15,7 @@ import { getRoutingThreshold } from '../../config/routingConfig';
 import { hasSensitiveIndicators } from '../../ai/privacyRouter';
 import { searchIndex } from '../../search/indexer';
 import { HybridRouter } from '../../ai/hybridRouter';
-import type { Memory } from '../../types';
+import type { CaptureProvenance, Memory } from '../../types';
 
 function inferenceLabel(source: import('../../types').InferenceSource): string {
   if (source === 'SDK_REPORTED_ON_DEVICE') return 'SDK_REPORTED_ON_DEVICE';
@@ -39,7 +39,9 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
   const [studySummary, setStudySummary] = useState<string | null>(null);
   const [actionItems, setActionItems] = useState<string[]>([]);
   const [markLocalOnly, setMarkLocalOnly] = useState(false);
-  const sensitiveDetected = hasSensitiveIndicators(`${title}\n${content}`);
+  const [captureProvenance, setCaptureProvenance] = useState<CaptureProvenance | null>(null);
+  const [captureSummary, setCaptureSummary] = useState<string | null>(null);
+  const sensitiveDetected = hasSensitiveIndicators(`${title}\n${content}\n${captureProvenance?.sourceUrl || ''}\n${captureProvenance?.reason || ''}`);
   const relatedMemories = useMemo(() => {
     const query = `${title} ${content}`.trim();
     if (query.length < 28) return [];
@@ -66,7 +68,13 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
     const finalTitle = title.trim() || content.trim().slice(0, 45) + (content.length > 45 ? '...' : '');
 
     try {
-      const memory = await memoryRepo.createMemory(finalTitle, content.trim(), tags, markLocalOnly || sensitiveDetected);
+      const memory = await memoryRepo.createMemory(
+        finalTitle,
+        content.trim(),
+        tags,
+        markLocalOnly || sensitiveDetected,
+        captureProvenance ? { ...captureProvenance, localSummary: captureSummary || undefined } : undefined,
+      );
       if (content.trim().length > getRoutingThreshold().maxOnDeviceChars) {
         await db.deferredEnrichment.put({ memoryId: memory.id, queuedAt: Date.now(), state: navigator.onLine ? 'READY_FOR_REVIEW' : 'WAITING_FOR_CONNECTION' });
       }
@@ -77,10 +85,59 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
       setContent('');
       setTags([]);
       setMarkLocalOnly(false);
+      setCaptureProvenance(null);
+      setCaptureSummary(null);
       setSaveSuccessMsg('Saved. You can return to this thought whenever you need it.');
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err: any) {
       console.error('Failed to save memory', err);
+    }
+  };
+
+  const importWebCapture = async () => {
+    setIsProcessingAI(true);
+    try {
+      if (!navigator.clipboard?.readText) throw new Error('Clipboard import requires a secure HTTPS page and browser clipboard permission.');
+      const raw = await navigator.clipboard.readText();
+      const value = JSON.parse(raw) as Record<string, unknown>;
+      if (value.kind !== 'mindvault-web-capture' || value.version !== 1) throw new Error('Clipboard does not contain a MindVault web capture. Use the Focus Capture extension first.');
+      const excerpt = typeof value.excerpt === 'string' ? value.excerpt.trim() : '';
+      const sourceUrl = typeof value.sourceUrl === 'string' ? value.sourceUrl : '';
+      const reason = typeof value.reason === 'string' ? value.reason.trim() : '';
+      const sourceTitle = typeof value.sourceTitle === 'string' ? value.sourceTitle.trim().slice(0, 300) : '';
+      const capturedAt = typeof value.capturedAt === 'number' && Number.isFinite(value.capturedAt) ? value.capturedAt : 0;
+      const parsedUrl = new URL(sourceUrl);
+      if (!excerpt || excerpt.length > 8000 || !reason || !sourceTitle || !capturedAt || !['http:', 'https:'].includes(parsedUrl.protocol)) {
+        throw new Error('Capture is incomplete or invalid. Capture a highlighted passage and include a reason.');
+      }
+      const provenance: CaptureProvenance = {
+        type: 'webpage',
+        sourceUrl: parsedUrl.href,
+        sourceTitle,
+        excerpt,
+        capturedAt,
+        reason,
+        captureSignal: 'highlighted_selection',
+        excerptTruncated: value.excerptTruncated === true,
+      };
+      setTitle(sourceTitle);
+      setContent(excerpt);
+      setCaptureProvenance(provenance);
+      setCaptureSummary(null);
+      setAiMessage('Classifying and summarizing this excerpt locally…');
+      const [summary, tagResult] = await Promise.all([
+        HybridRouter.route<{ summary: string }>({ taskType: 'SUMMARIZE_NOTE', input: { content: excerpt }, mode: 'LOCAL_ONLY' }),
+        HybridRouter.route<{ tags: string[] }>({ taskType: 'EXTRACT_TAGS', input: { content: excerpt }, mode: 'LOCAL_ONLY' }),
+      ]);
+      if (summary.success && summary.data?.summary) setCaptureSummary(summary.data.summary);
+      if (tagResult.success && tagResult.data?.tags) setTags(tagResult.data.tags);
+      const sources = [summary, tagResult].filter(result => result.success).map(result => result.modelIdentifier);
+      setAiMessage(`Local capture analysis complete (${sources.join(' + ') || 'local fallback'}). Review the excerpt, tags, and summary before saving.`);
+      setTimeout(() => setAiMessage(null), 6000);
+    } catch (error) {
+      setAiMessage(error instanceof Error ? error.message : 'Could not import the web capture.');
+    } finally {
+      setIsProcessingAI(false);
     }
   };
 
@@ -161,6 +218,29 @@ export const SmartCapture: React.FC<SmartCaptureProps> = ({ onMemoryCreated }) =
           <span>Local Storage Only</span>
         </span>
       </div>
+
+      <div className="mb-4 rounded-xl border border-vault-electric/20 bg-vault-electric/5 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-semibold text-vault-electricLight">Focused web capture</h4>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">Highlight a passage, use the MindVault Focus Capture Chrome extension, add why it matters, then import it here. The excerpt stays in your clipboard until you import it.</p>
+          </div>
+          <button type="button" disabled={isProcessingAI} onClick={() => void importWebCapture()} className="rounded-lg border border-vault-electric/30 bg-midnight-950 px-3 py-2 text-xs font-semibold text-vault-electricLight hover:bg-vault-electric/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-electric disabled:opacity-50">
+            {isProcessingAI ? 'Importing and analyzing locally…' : 'Import web capture from clipboard'}
+          </button>
+        </div>
+      </div>
+
+      {captureProvenance && <section className="mb-4 rounded-xl border border-vault-violet/25 bg-vault-violet/5 p-3 text-xs" aria-label="Web capture source details">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-semibold text-vault-violetLight">Source captured {new Date(captureProvenance.capturedAt).toLocaleString()}</p>
+          <a href={captureProvenance.sourceUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="inline-flex items-center gap-1 text-vault-electricLight underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-electric">Open source <FileText className="h-3 w-3"/></a>
+        </div>
+        <p className="mt-1 break-all text-[11px] text-slate-400">{captureProvenance.sourceTitle} · {captureProvenance.sourceUrl}</p>
+        <p className="mt-2 text-slate-300"><span className="font-semibold">Why saved:</span> {captureProvenance.reason}</p>
+        {captureProvenance.excerptTruncated && <p className="mt-1 text-amber-200">The selected passage was longer than 8,000 characters; the saved source excerpt is truncated.</p>}
+        {captureSummary && <p className="mt-2 border-t border-vault-violet/15 pt-2 text-slate-300"><span className="font-semibold">Local summary:</span> {captureSummary}<span className="block mt-1 text-[10px] text-slate-500">AI interpretation for search; original selected excerpt remains below as source evidence.</span></p>}
+      </section>}
 
       <form onSubmit={handleSave} className="space-y-3">
         <div>

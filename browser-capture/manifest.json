@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "MindVault Focus Capture",
+  "version": "1.0.0",
+  "description": "Copy a deliberately highlighted web excerpt and its source into MindVault.",
+  "permissions": ["activeTab", "scripting", "clipboardWrite"],
+  "action": {
+    "default_title": "Capture highlighted text for MindVault",
+    "default_popup": "popup.html"
+  }
+}

@@ -48,8 +48,27 @@ Remote Config key `on_device_max_chars` controls the long-note threshold (intege
 
 The Firebase AI Logic hybrid Web SDK exposes `PREFER_ON_DEVICE`, `ONLY_ON_DEVICE`, `PREFER_IN_CLOUD`, and `ONLY_IN_CLOUD`. MindVault uses `ONLY_ON_DEVICE` for the Firebase local model and `ONLY_IN_CLOUD` only after capsule approval. It avoids the preference/fallback modes so sensitive content cannot be sent as an implicit fallback and the inspector can report a strict execution source.
 
-## 6. Platform scope and runtime evidence
+## 6. Web platform and runtime evidence
 
-This repository currently contains the Web app only. Firebase's Web on-device path uses Chrome's Prompt API on desktop Chrome 139+; MindVault does not select or independently verify a specific Gemini Nano generation. It does not currently contain Android or iOS targets for Gemini Nano 4 or Apple Foundation Models.
+The Web app remains supported. Its Firebase AI Logic on-device path uses Chrome's Prompt API on desktop Chrome 139+; MindVault does not select or independently verify a specific Gemini Nano generation.
 
 In **Runtime Readiness & Verification**, the local probe counts as Firebase AI Logic on-device evidence only if the returned SDK metadata reports `on_device`. A Chrome Prompt API or deterministic offline result is still local processing, but does not prove the Firebase AI Logic path ran. This probe does not call the cloud. To verify cloud, use a user-reviewed and approved Context Capsule, then check the app's reported SDK route and Firebase/App Check project telemetry. Configuration values and an App Check site key alone are not proof that registration, enforcement, or live attestation works.
+
+## 7. Android app
+
+MindVault includes a Capacitor Android shell with a native Firebase AI Logic bridge. The same React/Vite product and encrypted browser vault are packaged for Android; the bridge exposes strict local-only inference and capsule-gated cloud inference. The native bridge independently rechecks capsule approval and digest before transmission. Android calls install Play Integrity App Check when a Firebase app is configured; production requests must also pass Firebase project-side App Check enforcement.
+
+1. In Firebase Console, add an **Android app** to the project with package name `com.mindvault.app` (see `android/app/build.gradle`). Download its `google-services.json` to `android/app/google-services.json`. This file is gitignored and must not be committed.
+2. Enable Firebase AI Logic. Register the Android app under **Build > App Check**, select **Play Integrity**, configure the Play Integrity app settings, then enforce App Check for Firebase AI Logic after validating the registered app. Use the signing certificate fingerprints required by your Firebase/Play Console setup. Debug builds use Firebase's debug provider; register its printed debug token in the Firebase Console for development, and never use that provider in a release build. Release builds use Play Integrity.
+3. Install Android Studio, JDK 21, and Android SDK Platform 35 or newer. Run from the repository:
+
+   ```bash
+   npm run android:sync
+   npm run android:open
+   ```
+
+   Let Gradle sync, select a connected device or emulator, then Run. Alternatively, with Android SDK tools and a device configured, `npm run android:run` builds and installs the app.
+
+The project uses Firebase AI Logic Android SDK `18.2.0` and on-device extension `16.0.0-beta08`. Firebase currently documents Android hybrid inference as experimental. MindVault requests the `PREVIEW` on-device model category; this is a device/system-selected preview path, not a guarantee of Gemini Nano 4 or support on all Android devices. Runtime readiness and each response report the SDK model/source when available. Initial model download may require network; eligible devices can run locally afterward. If unavailable, the app uses the deterministic local processor and never silently sends the request to cloud.
+
+Cloud inference uses `ONLY_IN_CLOUD` after existing capsule approval and App Check. The native bridge rejects missing Firebase setup, unapproved/tampered capsules, or responses whose SDK source is not `IN_CLOUD`. This workspace did not include JDK/Android SDK or a configured Firebase Android app, so Gradle compilation, device inference, and live Play Integrity attestation still need validation on a configured machine. iOS is not part of this implementation.

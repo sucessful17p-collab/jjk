@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { mapHeadPosition, OneEuroFilter } from '../../src/accessibility/headPointerMath';
+import { isPinchGesture, mapHandPosition, mapHeadPosition, OneEuroFilter } from '../../src/accessibility/headPointerMath';
 
 describe('local head-pointer geometry', () => {
+  it('maps mirrored hand movement into the viewport and clamps its edges', () => {
+    expect(mapHandPosition({ x: 0.25, y: 0.75 }, 1200, 800)).toEqual({ x: 900, y: 600 });
+    expect(mapHandPosition({ x: 1.2, y: -0.2 }, 1200, 800)).toEqual({ x: 0, y: 0 });
+  });
+
+  it('recognizes a thumb/index pinch but not an open-hand spread', () => {
+    expect(isPinchGesture({ x: 0.4, y: 0.4 }, { x: 0.42, y: 0.43 })).toBe(true);
+    expect(isPinchGesture({ x: 0.3, y: 0.4 }, { x: 0.5, y: 0.4 })).toBe(false);
+  });
+
   it('keeps the neutral calibration point at the center of the viewport', () => {
     expect(mapHeadPosition({ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.5 }, 1200, 800)).toEqual({ x: 600, y: 400 });
   });

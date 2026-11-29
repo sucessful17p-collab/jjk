@@ -11,11 +11,13 @@ import {
   ShieldCheck,
   Copy,
   Check,
+  Download,
   X
 } from 'lucide-react';
 import { CapabilityResolver, type DeviceCapabilities } from '../../ai/capabilityResolver';
 import { LocalInferenceProvider } from '../../ai/localInference';
 import { isCloudConfigured, isFirebaseConfigured } from '../../config/firebaseStatus';
+import { isAndroidNative, NativeAI, type NativeModelStatus } from '../../platform/nativeAI';
 
 interface PreflightStep {
   id: string;
@@ -40,9 +42,12 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
   const [testOutput, setTestOutput] = useState<string | null>(null);
   const [testSource, setTestSource] = useState<string | null>(null);
   const [testDuration, setTestDuration] = useState<number | null>(null);
+  const [nativeModelStatus, setNativeModelStatus] = useState<NativeModelStatus | null>(null);
+  const [nativeFirebaseConfigured, setNativeFirebaseConfigured] = useState(false);
+  const [downloadingModel, setDownloadingModel] = useState(false);
   const [steps, setSteps] = useState<PreflightStep[]>([
-    { id: '1', name: 'Inspect Browser & Desktop Environment', status: 'PENDING', details: 'Checking Chrome Desktop 139+ baseline' },
-    { id: '2', name: 'Chrome Prompt API & window.ai Detection', status: 'PENDING', details: 'Probing Prompt API presence' },
+    { id: '1', name: 'Inspect Runtime Environment', status: 'PENDING', details: 'Checking supported platform baseline' },
+    { id: '2', name: 'On-device inference runtime', status: 'PENDING', details: 'Probing platform model interface' },
     { id: '3', name: 'Model Availability & Download State', status: 'PENDING', details: 'Querying Gemini Nano model status' },
     { id: '4', name: 'Storage Readiness (>22 GB recommended)', status: 'PENDING', details: 'Checking storage quota for model weights' },
     { id: '5', name: 'Firebase web app configuration', status: 'PENDING', details: 'Checking required Firebase web app values are present' },
@@ -72,28 +77,42 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
     const caps = await CapabilityResolver.inspectCapabilities();
     const isChrome = caps.isChromeDesktop;
     updateStep('1', {
-      status: isChrome ? 'PASSED' : 'WARNING',
-      details: isChrome
+      status: isAndroidNative() || isChrome ? 'PASSED' : 'WARNING',
+      details: isAndroidNative()
+        ? 'Running in the MindVault Android app with a native Firebase AI Logic bridge.'
+        : isChrome
         ? `Verified Chrome Desktop v${caps.chromeVersion || 139} on ${caps.os}.`
-        : `Detected ${caps.browser} on ${caps.os}. Chrome Desktop 139+ recommended for native Nano.`
+        : `Detected ${caps.browser} on ${caps.os}. Chrome Desktop 139+ is required for Firebase web on-device inference.`
     });
 
     // Step 2: Prompt API detection
     updateStep('2', { status: 'RUNNING' });
-    const hasPrompt = caps.promptApiAvailable;
+    const hasPrompt = isAndroidNative() || caps.promptApiAvailable;
     updateStep('2', {
       status: hasPrompt ? 'PASSED' : 'WARNING',
       details: hasPrompt
-        ? 'Native window.ai Prompt API detected in browser environment.'
-        : 'Native window.ai not exposed in this session; using deterministic on-device rule processor.'
+        ? isAndroidNative() ? 'Capacitor NativeAI bridge detected; checking the Firebase model.' : 'Chrome Prompt API is present in the browser environment.'
+        : 'Platform model API unavailable; the deterministic local processor remains available.'
     });
 
     // Step 3: Model Availability
     updateStep('3', { status: 'RUNNING' });
-    updateStep('3', {
-      status: caps.modelAvailability === 'readily' ? 'PASSED' : 'WARNING',
-      details: `Model status: ${caps.modelAvailability}. Hardware readiness: ${caps.hardwareReadiness}.`
-    });
+    if (isAndroidNative()) {
+      try {
+        const status = await NativeAI.getOnDeviceStatus();
+        setNativeModelStatus(status);
+        const ready = status.status.toUpperCase() === 'AVAILABLE';
+        updateStep('3', { status: ready ? 'PASSED' : 'WARNING', details: `Firebase reports ${status.status}; model ${status.modelName || 'not reported'} (${status.modelCategory}).` });
+      } catch (error) {
+        setNativeModelStatus(null);
+        updateStep('3', { status: 'WARNING', details: error instanceof Error ? error.message : 'Android model status unavailable.' });
+      }
+    } else {
+      updateStep('3', {
+        status: caps.modelAvailability === 'readily' ? 'PASSED' : 'WARNING',
+        details: `Model status: ${caps.modelAvailability}. Hardware readiness: ${caps.hardwareReadiness}.`
+      });
+    }
 
     // Step 4: Storage Check
     updateStep('4', { status: 'RUNNING' });
@@ -108,12 +127,25 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
 
     // Step 5: Firebase web app configuration
     updateStep('5', { status: 'RUNNING' });
-    const firebaseConfigured = isFirebaseConfigured();
+    let firebaseConfigured = isFirebaseConfigured();
+    if (isAndroidNative()) {
+      try {
+        firebaseConfigured = (await NativeAI.getFirebaseStatus()).configured;
+        setNativeFirebaseConfigured(firebaseConfigured);
+      } catch {
+        firebaseConfigured = false;
+        setNativeFirebaseConfigured(false);
+      }
+    }
     updateStep('5', {
       status: firebaseConfigured ? 'PASSED' : 'WARNING',
       details: firebaseConfigured
-        ? 'Required Firebase web app values are present. This does not prove service enablement or a live request.'
-        : 'Firebase web app values are missing. Firebase AI Logic cannot be exercised; local browser/offline fallbacks remain available.'
+        ? isAndroidNative()
+          ? 'Firebase Android app configuration loaded; this does not prove service enablement or live App Check.'
+          : 'Required Firebase web app values are present. This does not prove service enablement or a live request.'
+        : isAndroidNative()
+          ? 'Firebase Android app is not configured. Add android/app/google-services.json; local fallback remains available.'
+          : 'Firebase web app values are missing. Firebase AI Logic cannot be exercised; local browser/offline fallbacks remain available.'
     });
 
     // Step 6: ONLY_ON_DEVICE test prompt. This mode cannot silently send the prompt to cloud.
@@ -144,12 +176,19 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
       updateStep('7', { status: 'FAILED', details: 'No Firebase AI Logic on-device response was verified.' });
     }
 
-    const cloudReadyValuesPresent = isCloudConfigured();
+    let cloudReadyValuesPresent = isCloudConfigured();
+    if (isAndroidNative()) {
+      try { cloudReadyValuesPresent = (await NativeAI.getFirebaseStatus()).configured; } catch { cloudReadyValuesPresent = false; }
+    }
     updateStep('8', {
       status: 'WARNING',
       details: cloudReadyValuesPresent
-        ? 'Firebase settings and App Check site key are present. A real attestation/cloud request is intentionally not tested here; run an approved Context Capsule to verify live cloud.'
-        : 'Firebase settings or App Check site key are missing. Live cloud use remains unavailable. No cloud request was attempted.'
+        ? isAndroidNative()
+          ? 'Firebase Android configuration is present. Play Integrity registration/enforcement and live cloud were not tested; use an approved capsule to verify.'
+          : 'Firebase settings and App Check site key are present. A real attestation/cloud request is intentionally not tested here; run an approved Context Capsule to verify live cloud.'
+        : isAndroidNative()
+          ? 'Firebase Android configuration is missing. Native cloud use remains unavailable. No cloud request was attempted.'
+          : 'Firebase settings or App Check site key are missing. Live cloud use remains unavailable. No cloud request was attempted.'
     });
     setIsRunning(false);
   };
@@ -164,8 +203,9 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
       modelStatus: capabilities?.modelAvailability,
       testInferenceSource: testSource,
       testDurationMs: testDuration,
-      firebaseConfigured: isFirebaseConfigured(),
-      appCheckSiteKeyPresent: isCloudConfigured(),
+      firebaseConfigured: isAndroidNative() ? nativeFirebaseConfigured : isFirebaseConfigured(),
+      appCheckSiteKeyPresent: isAndroidNative() ? undefined : isCloudConfigured(),
+      nativeAndroidModel: isAndroidNative() ? nativeModelStatus : undefined,
       firebaseAiLogicOnDeviceVerified: testSource === 'SDK_REPORTED_ON_DEVICE',
       liveCloudAndAppCheckVerified: false,
       note: 'Cloud/App Check is not exercised by this report. Verify cloud with a user-approved Context Capsule.'
@@ -173,6 +213,19 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
     navigator.clipboard.writeText(JSON.stringify(cert, null, 2));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleDownloadAndroidModel = async () => {
+    setDownloadingModel(true);
+    try {
+      const status = await NativeAI.downloadOnDeviceModel();
+      setNativeModelStatus(status);
+      updateStep('3', { status: 'PASSED', details: `Firebase model download finished (${status.status}); selected model: ${status.modelName || 'not reported'}.` });
+    } catch (error) {
+      updateStep('3', { status: 'FAILED', details: error instanceof Error ? error.message : 'Model download failed.' });
+    } finally {
+      setDownloadingModel(false);
+    }
   };
 
   if (!isOpen) return null;
@@ -204,6 +257,18 @@ export const ModelPreflightModal: React.FC<ModelPreflightModalProps> = ({
 
         {/* Steps List */}
         <div className="space-y-2.5">
+          {isAndroidNative() && nativeModelStatus && nativeModelStatus.status.toUpperCase() !== 'AVAILABLE' && (
+            <button
+              type="button"
+              onClick={handleDownloadAndroidModel}
+              disabled={downloadingModel || isRunning}
+              aria-label="Download Firebase on-device model for Android"
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-vault-electric/40 bg-vault-electric/10 px-4 py-3 text-sm font-semibold text-vault-electricLight hover:bg-vault-electric/20 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-electric"
+            >
+              <Download className="h-4 w-4" />
+              {downloadingModel ? 'Downloading on-device model…' : 'Download on-device model'}
+            </button>
+          )}
           {steps.map(s => (
             <div
               key={s.id}

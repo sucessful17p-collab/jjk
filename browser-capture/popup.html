@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MindVault Focus Capture</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">MINDVAULT · FOCUS CAPTURE</p>
+    <h1>Remember this passage</h1>
+    <p class="help">Highlight the useful text on the page, then explain why you want to keep it. Nothing is read until you press Capture.</p>
+    <label for="reason">Why does this matter to you?</label>
+    <textarea id="reason" rows="3" maxlength="500" placeholder="For my project on…" required></textarea>
+    <button id="capture" type="button">Capture highlighted passage</button>
+    <p id="status" role="status" aria-live="polite">Waiting for your capture action.</p>
+    <p class="privacy">Only your highlighted selection, page title, and page URL are copied. MindVault imports it from the clipboard only when you press its import button.</p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

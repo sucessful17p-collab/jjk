@@ -10,6 +10,19 @@ export function mapHeadPosition(point: Point2D, baseline: Point2D, width: number
   };
 }
 
+/** Maps the mirrored camera preview's normalized hand position to the screen. */
+export function mapHandPosition(point: Point2D, width: number, height: number): Point2D {
+  return {
+    x: clamp((1 - point.x) * width, 0, width),
+    y: clamp(point.y * height, 0, height),
+  };
+}
+
+/** Pinch selection is a deliberate thumb/index gesture in normalized image space. */
+export function isPinchGesture(thumbTip: Point2D, indexTip: Point2D, threshold = 0.055): boolean {
+  return Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y) < threshold;
+}
+
 /** Lightweight One Euro low-pass filter for jitter-resistant cursor motion. */
 export class OneEuroFilter {
   private previousValue: number | null = null;

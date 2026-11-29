@@ -1,6 +1,6 @@
 import { db } from './database';
 import { vault } from '../crypto/vault';
-import type { Memory, EncryptedRecord, MemoryVersion } from '../types';
+import type { CaptureProvenance, Memory, EncryptedRecord, MemoryVersion } from '../types';
 import { hasSensitiveIndicators } from '../ai/privacyRouter';
 
 export class MemoryRepository {
@@ -11,7 +11,8 @@ export class MemoryRepository {
     title: string,
     content: string,
     tags: string[] = [],
-    localOnly = false
+    localOnly = false,
+    capture?: CaptureProvenance,
   ): Promise<Memory> {
     const now = Date.now();
     const id = 'mem_' + Math.random().toString(36).substring(2, 11) + '_' + now;
@@ -33,7 +34,13 @@ export class MemoryRepository {
       isArchived: false,
       version: 1,
       history: [initialVersion],
-      localOnly: localOnly || hasSensitiveIndicators(`${title}\n${content}`),
+      capture: capture || {
+        type: 'manual',
+        capturedAt: now,
+        reason: 'Saved directly by you in MindVault.',
+        captureSignal: 'manual',
+      },
+      localOnly: localOnly || hasSensitiveIndicators(`${title}\n${content}\n${capture?.sourceUrl || ''}\n${capture?.reason || ''}`),
     };
 
     const encrypted = await vault.encryptMemory(memory);

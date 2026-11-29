@@ -27,7 +27,7 @@ import { AccessibilityCenter, type AccessibilityPreferences } from './components
 import { HandsFreeController, type HandsFreeControllerHandle } from './components/HandsFreeController';
 
 type Appearance = 'light' | 'dark';
-const ACCESSIBILITY_DEFAULTS: AccessibilityPreferences = { textScale: 'standard', highContrast: false, reduceMotion: false, dwellEnabled: true };
+const ACCESSIBILITY_DEFAULTS: AccessibilityPreferences = { textScale: 'standard', highContrast: false, reduceMotion: false, dwellEnabled: true, pointerMode: 'face' };
 
 function loadAccessibilityPreferences(): AccessibilityPreferences {
   try {
@@ -38,6 +38,7 @@ function loadAccessibilityPreferences(): AccessibilityPreferences {
       highContrast: value.highContrast === true,
       reduceMotion: value.reduceMotion === true,
       dwellEnabled: value.dwellEnabled !== false,
+      pointerMode: value.pointerMode === 'hand' ? 'hand' : 'face',
     };
   } catch { return ACCESSIBILITY_DEFAULTS; }
 }
@@ -247,6 +248,7 @@ export const App: React.FC = () => {
         ref={headPointerRef}
         active={headPointerActive}
         dwellEnabled={accessibilityPreferences.dwellEnabled}
+        mode={accessibilityPreferences.pointerMode}
         onStatus={setHeadPointerStatus}
         onActiveChange={setHeadPointerActive}
       />}
@@ -327,6 +329,7 @@ export const App: React.FC = () => {
               onPreferencesChange={handleAccessibilityChange}
               headPointerActive={headPointerActive}
               headPointerStatus={headPointerStatus}
+              onPointerModeChange={mode => handleAccessibilityChange({ ...accessibilityPreferences, pointerMode: mode })}
               onStartPointer={() => void headPointerRef.current?.start()}
               onStopPointer={() => headPointerRef.current?.stop()}
               onCalibratePointer={() => headPointerRef.current?.calibrate()}

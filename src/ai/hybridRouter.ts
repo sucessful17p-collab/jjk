@@ -201,7 +201,9 @@ export class HybridRouter {
       const capsulePayload = req.contextCapsule ? JSON.stringify({
         task: req.taskType,
         purpose: req.contextCapsule.purpose,
-        approvedExcerpts: req.contextCapsule.selectedExcerpts,
+        approvedExcerpts: req.taskType === 'SECOND_OPINION'
+          ? req.contextCapsule.selectedExcerpts.map((quote, index) => ({ noteId: req.contextCapsule!.selectedMemoryIds[index], quote }))
+          : req.contextCapsule.selectedExcerpts,
       }) : '';
       await AuditLogger.logEvent({
         requestId,
@@ -210,7 +212,9 @@ export class HybridRouter {
           ? 'FIREBASE_AI_LOGIC'
           : modelId.includes('Firebase AI Logic')
             ? 'FIREBASE_AI_LOGIC_ON_DEVICE'
-            : 'CHROME_PROMPT_API',
+            : modelId.includes('Rule Processor')
+              ? 'LOCAL_RULE_PROCESSOR'
+              : 'CHROME_PROMPT_API',
         requestedMode: mode,
         actualSource: execSource,
         modelId,
@@ -265,14 +269,16 @@ export class HybridRouter {
     const capsulePayload = cloudResponseObserved && req.contextCapsule ? JSON.stringify({
       task: req.taskType,
       purpose: req.contextCapsule.purpose,
-      approvedExcerpts: req.contextCapsule.selectedExcerpts,
+      approvedExcerpts: req.taskType === 'SECOND_OPINION'
+        ? req.contextCapsule.selectedExcerpts.map((quote, index) => ({ noteId: req.contextCapsule!.selectedMemoryIds[index], quote }))
+        : req.contextCapsule.selectedExcerpts,
     }) : '';
     await AuditLogger.logEvent({
       requestId,
       taskType: req.taskType,
       provider: requestedMode === 'CLOUD_AFTER_APPROVAL' || req.taskType === 'SYNTHESIZE_MEMORIES'
         ? 'FIREBASE_AI_LOGIC'
-        : 'CHROME_PROMPT_API',
+        : 'LOCAL_RULE_PROCESSOR',
       requestedMode,
       actualSource: cloudResponseObserved ? 'SDK_REPORTED_IN_CLOUD' : 'FAILED',
       modelId: 'none',

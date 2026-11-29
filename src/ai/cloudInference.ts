@@ -1,6 +1,7 @@
 import { CapsuleGuard } from '../capsule/capsuleGuard';
 import type { ContextCapsule, InferenceSource } from '../types';
 import type { TaskType } from './taskRegistry';
+import { isAndroidNative, NativeAI } from '../platform/nativeAI';
 
 export interface CloudExecutionResult {
   output: string;
@@ -26,6 +27,27 @@ export class CloudInferenceProvider {
       capsule.selectedExcerpts,
       capsule.selectedMemoryIds
     );
+
+    if (isAndroidNative()) {
+      const nativeResult = await NativeAI.generateCloudFromCapsule({
+        status: capsule.status,
+        approvedAt: capsule.approvedAt || 0,
+        purpose: capsule.purpose,
+        selectedExcerpts: capsule.selectedExcerpts,
+        selectedMemoryIds: capsule.selectedMemoryIds,
+        payloadDigest: capsule.payloadDigest,
+        taskType,
+      });
+      if (nativeResult.inferenceSource !== 'IN_CLOUD') {
+        throw new Error('Firebase AI Logic did not report cloud execution; the result was not accepted.');
+      }
+      return {
+        output: nativeResult.output,
+        source: 'SDK_REPORTED_IN_CLOUD',
+        modelIdentifier: nativeResult.modelIdentifier,
+        durationMs: nativeResult.durationMs,
+      };
+    }
 
     const [firebaseAi, firebaseConfig] = await Promise.all([
       import('firebase/ai'),

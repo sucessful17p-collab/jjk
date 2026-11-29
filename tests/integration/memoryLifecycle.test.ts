@@ -66,4 +66,21 @@ describe('Integration: Encrypted Memory Lifecycle & Cascade Protocol', () => {
     const relsAfter = await RelationshipStore.getRelationshipsForMemory(memB.id);
     expect(relsAfter.length).toBe(0);
   });
+
+  it('keeps web source, exact excerpt, reason, and local summary inside encrypted memory data', async () => {
+    const capture = {
+      type: 'webpage' as const,
+      sourceTitle: 'Research note source',
+      sourceUrl: 'https://example.com/article',
+      excerpt: 'A selected sentence that can be checked against its original source.',
+      capturedAt: 1760000000000,
+      reason: 'This explains a concept in my project.',
+      captureSignal: 'highlighted_selection' as const,
+      localSummary: 'The passage explains a project concept.',
+    };
+    const memory = await memoryRepo.createMemory('Research excerpt', capture.excerpt, ['research'], false, capture);
+    const restored = await memoryRepo.getDecryptedById(memory.id);
+    expect(restored?.capture).toEqual(capture);
+    expect(restored?.content).toBe(capture.excerpt);
+  });
 });

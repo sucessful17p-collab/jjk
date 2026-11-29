@@ -8,11 +8,16 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "android:sync": "npm run build && cap sync android",
+    "android:open": "cap open android",
+    "android:run": "cap run android",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3",
     "@mediapipe/tasks-vision": "1.2.3",
     "dexie": "4.0.11",
     "firebase": "12.5.0",
@@ -26,6 +31,7 @@
     "@grpc/grpc-js": "1.13.6"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.6.3",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",
     "@types/node": "^22.13.10",

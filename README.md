@@ -29,7 +29,8 @@ People continuously generate valuable thoughts—personal ideas, study notes, re
 ### 1. Requirements
 - Node.js $\ge 20$ (Tested on v24.21.0, npm 11.19.0)
 - Google Chrome Desktop v139+ for Firebase AI Logic on-device inference. Other environments use the disclosed offline rule processor.
-- This repository currently ships the Web app only. It does not include Android/iOS targets or a selectable/version-verified Gemini Nano 4 / Apple Foundation Models implementation.
+- Android Studio, JDK 21, and Android SDK Platform 35+ for the Android target. Local on-device inference requires Android 8.0 (API 26+) and a compatible device with Firebase AI Logic on-device runtime support.
+- iOS is not included yet. Android uses Firebase's preview model category; runtime reports the selected model and support is not guaranteed to be Gemini Nano 4 or available on every device.
 
 ### 2. Installation & Test Suite
 ```bash
@@ -47,6 +48,19 @@ npm run dev
 ```
 
 To configure Firebase services, copy `.env.example` to `.env.local`, fill in your Firebase web app and reCAPTCHA Enterprise site key, then follow [Firebase Setup & App Check](docs/FIREBASE_SETUP.md). Environment variables only indicate configuration presence; they do not prove App Check registration, service enablement, or successful live requests.
+
+### Android build and run
+
+Register a separate Android app in the same Firebase project using package name `com.mindvault.app`, download `google-services.json` into `android/app/` (it is ignored by Git), enable Firebase AI Logic, and register/enforce Android App Check with Play Integrity. Then connect a device or start an emulator in Android Studio:
+
+```bash
+npm run android:sync  # build web app and sync Capacitor assets/plugins
+npm run android:open  # open native project in Android Studio
+# Or, with Android SDK/device configured:
+npm run android:run
+```
+
+The native bridge uses Firebase AI Logic `ONLY_ON_DEVICE` locally and `ONLY_IN_CLOUD` for explicitly approved capsule requests. Capsule status and SHA-256 digest are rechecked natively; if the local model is unavailable, MindVault falls back only to its local processor. See [Android Firebase setup](docs/FIREBASE_SETUP.md#7-android-app) for setup and limits.
 
 The **Runtime Readiness & Verification** panel runs a harmless `ONLY_ON_DEVICE` probe and counts it as Firebase on-device verified only when Firebase AI Logic reports `on_device`. Browser Prompt API and offline processor results are shown as local fallbacks, not Firebase proof. The panel never sends a cloud test request; use a user-approved Context Capsule to exercise the live cloud route, and treat a present App Check key as configuration only until Firebase attestation and enforcement are verified.
 
@@ -73,11 +87,13 @@ flowchart LR
   V --> O
 ```
 
-Cloud source attribution uses only Firebase AI Logic's reported `inferenceSource`; browser Prompt API and deterministic offline results are labeled without claiming Firebase SDK attribution. See [Firebase's hybrid web configuration](https://firebase.google.com/docs/ai-logic/hybrid/web/configuration-options) and the two-minute-thirty-second [demo script](docs/DEMO_SCRIPT.md).
+Cloud source attribution uses only Firebase AI Logic's reported `inferenceSource`; browser Prompt API and deterministic offline results are labeled without claiming Firebase SDK attribution. See [Firebase's hybrid web configuration](https://firebase.google.com/docs/ai-logic/hybrid/web/configuration-options), [Android hybrid setup](https://firebase.google.com/docs/ai-logic/hybrid/android/get-started), and the two-minute-thirty-second [demo script](docs/DEMO_SCRIPT.md).
 
 ## Accessibility and hands-free control
 
-The **Access & Hands-free** tab adds adjustable text size, high contrast, reduced motion, and an optional head pointer for people who have difficulty using a mouse. After the user explicitly starts it, MediaPipe Face Landmarker tracks nose movement locally and a 1.4-second dwell activates controls; camera frames are not recorded or uploaded, and a visible preview includes an always-available stop button. The first activation downloads the pinned MediaPipe WASM runtime and model from Google-hosted endpoints; camera access requires browser permission and HTTPS or localhost. Tracking is a convenience aid rather than a medical device, and keyboard/switch access remains available.
+The **Access & Hands-free** tab adds adjustable text size, high contrast, reduced motion, and a choice of face or hand pointer for people who have difficulty using a mouse. Face mode maps nose movement to the pointer and uses a 1.4-second dwell to activate controls; hand mode maps the index fingertip and uses a thumb-index pinch to select. Both run MediaPipe locally after the user explicitly starts the camera; frames are not recorded or uploaded, and a visible preview includes an always-available stop button. The first activation downloads the pinned MediaPipe WASM runtime and selected model from Google-hosted endpoints; camera access requires browser permission and HTTPS or localhost. Tracking is a convenience aid rather than a medical device, and keyboard/switch access remains available.
+
+**Focused Web Capture** lets Chrome users save a deliberately highlighted passage with its page URL, title, capture time, and their reason for keeping it. The lightweight Manifest V3 companion runs only on toolbar click, stages the excerpt in the clipboard, and MindVault imports it only after a separate user action; local-only summary and tag suggestions preserve the original quote as evidence. Set it up with [Focused Web Capture](docs/FOCUSED_WEB_CAPTURE.md); it does not monitor browsing or transmit page content to cloud.
 
 ### Hybrid Trust boundaries
 

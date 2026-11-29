@@ -269,6 +269,19 @@ export const MemoryList: React.FC<MemoryListProps> = ({
                       {mem.content}
                     </p>
 
+                    <details className="mt-3 rounded-lg border border-midnight-800 bg-midnight-950/60 px-3 py-2 text-[11px] text-slate-400">
+                      <summary className="cursor-pointer font-semibold text-vault-electricLight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-electric">Source & why you saved it</summary>
+                      <div className="mt-2 space-y-1.5">
+                        <p>Captured: {new Date(mem.capture?.capturedAt || mem.createdAt).toLocaleString()}</p>
+                        <p>Source: {mem.capture?.type === 'webpage' ? mem.capture.sourceTitle : 'Saved directly in MindVault'}</p>
+                        {mem.capture?.sourceUrl && <a href={mem.capture.sourceUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="inline-flex max-w-full items-center gap-1 break-all text-vault-electricLight underline">{mem.capture.sourceUrl}<ExternalLink className="h-3 w-3 shrink-0"/></a>}
+                        <p><span className="font-semibold text-slate-300">Why saved:</span> {mem.capture?.reason || 'Saved directly by you in MindVault.'}</p>
+                        <blockquote className="border-l-2 border-vault-electric/40 pl-2 text-slate-300">{mem.capture?.excerpt || mem.content.slice(0, 500)}{!mem.capture?.excerpt && mem.content.length > 500 ? '…' : ''}</blockquote>
+                        {mem.capture?.excerptTruncated && <p className="text-amber-200">The source selection was longer than the saved excerpt limit.</p>}
+                        {mem.capture?.localSummary && <p><span className="font-semibold text-slate-300">On-device summary:</span> {mem.capture.localSummary}</p>}
+                      </div>
+                    </details>
+
                     {/* Tags */}
                     {mem.tags.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 mt-3">

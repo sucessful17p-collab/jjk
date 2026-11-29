@@ -1,4 +1,5 @@
 import type { InferenceSource } from '../types';
+import { isAndroidNative, NativeAI } from '../platform/nativeAI';
 
 export interface LocalExecutionResult {
   output: string;
@@ -17,6 +18,27 @@ export class LocalInferenceProvider {
     taskType?: string
   ): Promise<LocalExecutionResult> {
     const startTime = performance.now();
+
+    // Native Android uses Firebase AI Logic's ONLY_ON_DEVICE mode. If the
+    // model is unavailable, continue into the existing local-only fallbacks.
+    if (isAndroidNative()) {
+      try {
+        const result = await NativeAI.generateLocal({
+          prompt,
+          systemInstruction: systemInstruction || this.getTaskInstruction(taskType),
+        });
+        if (result.inferenceSource === 'ON_DEVICE') {
+          return {
+            output: result.output,
+            source: 'SDK_REPORTED_ON_DEVICE',
+            modelIdentifier: result.modelIdentifier,
+            durationMs: result.durationMs,
+          };
+        }
+      } catch (err) {
+        console.info('Android Firebase AI Logic on-device inference unavailable; using local-only fallback.', err);
+      }
+    }
 
     // Firebase AI Logic's ONLY_ON_DEVICE mode is a hard egress boundary: the
     // SDK must not fall back to a hosted model when local inference is absent.

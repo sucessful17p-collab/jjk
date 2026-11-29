@@ -14,7 +14,7 @@ export const FIREBASE_CONFIG = {
 };
 
 // Documented production cloud reasoning model
-export const CLOUD_MODEL_ID = 'gemini-2.5-flash';
+export const CLOUD_MODEL_ID = 'gemini-3.5-flash-lite';
 
 function assertFirebaseConfigured(): void {
   if (!isFirebaseConfigured()) {
