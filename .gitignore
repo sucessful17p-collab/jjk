@@ -1,5 +1,6 @@
 node_modules/
 dist/
+browser-capture/extension-build/
 .env.local
 .DS_Store
 *.log

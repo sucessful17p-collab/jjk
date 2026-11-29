@@ -30,7 +30,7 @@ interface Props {
 }
 
 export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreferencesChange, headPointerActive, headPointerStatus, headPointerMode, onPointerModeChange, onStartPointer, onStopPointer, onCalibratePointer, onJutsuTriggered }) => {
-  const [androidCaps, setAndroidCaps] = useState({ isNative: false, accessibilityEnabled: false, overlayGranted: false });
+  const [androidCaps, setAndroidCaps] = useState({ isNative: false, accessibilityEnabled: false });
 
   const refreshAndroidCaps = async () => {
     const caps = await checkSystemWideCapabilities();
@@ -108,10 +108,10 @@ export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreference
           <h3 id="android-system-wide-title" className="text-sm font-semibold text-white">System-Wide Android Pointer (Any App)</h3>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-slate-300">
-          Control any app on your Android phone using the floating hands-free cursor and gesture clicks. This requires enabling the MindVault Accessibility Service and Display Over Other Apps permission in Android system settings.
+          Use the floating cursor, pinch taps, and two-finger scroll in other Android apps while MindVault tracking is active. Enable the MindVault Accessibility Service below. Android may pause camera tracking when MindVault is backgrounded; keep MindVault visible or use split screen for continuous tracking.
         </p>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 text-xs">
+        <div className="mt-4 grid gap-3 text-xs">
           <div className="rounded-xl border border-midnight-800 bg-midnight-950 p-3.5 space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-slate-200">Accessibility Service</span>
@@ -135,28 +135,6 @@ export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreference
             </button>
           </div>
 
-          <div className="rounded-xl border border-midnight-800 bg-midnight-950 p-3.5 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-slate-200">Display Over Other Apps</span>
-              {androidCaps.overlayGranted ? (
-                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-mono"><CheckCircle2 className="h-3.5 w-3.5" />Granted</span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-[11px] text-amber-400 font-mono"><AlertCircle className="h-3.5 w-3.5" />Not granted</span>
-              )}
-            </div>
-            <p className="text-[11px] text-slate-400">Allows the pointer to float above all other open apps.</p>
-            <button
-              type="button"
-              onClick={() => {
-                HandsFreeOverlay.requestOverlayPermission();
-                setTimeout(refreshAndroidCaps, 1500);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-vault-electric/30 bg-vault-electric/10 px-3 py-1.5 text-xs text-vault-electricLight hover:bg-vault-electric/20"
-            >
-              <ExternalLink className="h-3 w-3" />
-              <span>Grant Overlay Permission</span>
-            </button>
-          </div>
         </div>
       </section>
     )}

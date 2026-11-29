@@ -2,6 +2,18 @@ const MAX_EXCERPT_CHARS = 8000;
 const button = document.querySelector('#capture');
 const reasonField = document.querySelector('#reason');
 const status = document.querySelector('#status');
+const handsFreeButton = document.querySelector('#hands-free');
+
+handsFreeButton.addEventListener('click', async () => {
+  handsFreeButton.disabled = true;
+  try {
+    await chrome.sidePanel.open({ windowId: chrome.windows.WINDOW_ID_CURRENT });
+    window.close();
+  } catch {
+    status.textContent = 'Could not open the side panel. Use Chrome 116 or newer and allow the extension on this tab.';
+    handsFreeButton.disabled = false;
+  }
+});
 
 button.addEventListener('click', async () => {
   const reason = reasonField.value.trim();

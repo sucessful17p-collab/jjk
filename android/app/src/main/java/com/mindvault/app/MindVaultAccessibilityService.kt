@@ -103,6 +103,14 @@ class MindVaultAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Convert viewport CSS pixels to screen pixels for the Android gesture API. */
+    private fun screenPoint(x: Float, y: Float): Pair<Float, Float> {
+        val density = resources.displayMetrics.density
+        val statusBarId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        val statusBarHeight = if (statusBarId > 0) resources.getDimensionPixelSize(statusBarId).toFloat() else 0f
+        return Pair(x * density, y * density + statusBarHeight)
+    }
+
     private fun removeCursorOverlay() {
         mainHandler.post {
             try {
@@ -126,8 +134,9 @@ class MindVaultAccessibilityService : AccessibilityService() {
                 val density = resources.displayMetrics.density
                 val halfSize = (18 * density).toInt()
 
-                params.x = (x - halfSize).toInt()
-                params.y = (y - halfSize).toInt()
+                val (screenX, screenY) = screenPoint(x, y)
+                params.x = (screenX - halfSize).toInt()
+                params.y = (screenY - halfSize).toInt()
 
                 if (view.visibility != View.VISIBLE) {
                     view.visibility = View.VISIBLE
@@ -149,8 +158,9 @@ class MindVaultAccessibilityService : AccessibilityService() {
     fun dispatchClickAt(x: Float, y: Float): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
 
+        val (screenX, screenY) = screenPoint(x, y)
         val clickPath = Path().apply {
-            moveTo(x, y)
+            moveTo(screenX, screenY)
         }
         val stroke = GestureDescription.StrokeDescription(clickPath, 0, 50)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
@@ -171,6 +181,22 @@ class MindVaultAccessibilityService : AccessibilityService() {
         }, null)
     }
 
+    /** Simulate the same finger-up/down swipe over the current target app. */
+    fun dispatchScrollAt(x: Float, y: Float, deltaY: Float): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !deltaY.isFinite() || deltaY == 0f) return false
+        val (screenX, screenY) = screenPoint(x, y)
+        val screenHeight = resources.displayMetrics.heightPixels.toFloat()
+        val distancePx = (deltaY * resources.displayMetrics.density).coerceIn(-screenHeight * 0.25f, screenHeight * 0.25f)
+        val endY = (screenY - distancePx).coerceIn(0f, screenHeight - 1f)
+        if (kotlin.math.abs(endY - screenY) < 8f) return false
+        val swipePath = Path().apply {
+            moveTo(screenX.coerceIn(0f, resources.displayMetrics.widthPixels - 1f), screenY.coerceIn(0f, screenHeight - 1f))
+            lineTo(screenX.coerceIn(0f, resources.displayMetrics.widthPixels - 1f), endY)
+        }
+        val stroke = GestureDescription.StrokeDescription(swipePath, 0, 65)
+        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+    }
+
     companion object {
         @Volatile
         var instance: MindVaultAccessibilityService? = null
@@ -180,6 +206,10 @@ class MindVaultAccessibilityService : AccessibilityService() {
 
         fun click(x: Float, y: Float): Boolean {
             return instance?.dispatchClickAt(x, y) ?: false
+        }
+
+        fun scroll(x: Float, y: Float, deltaY: Float): Boolean {
+            return instance?.dispatchScrollAt(x, y, deltaY) ?: false
         }
 
         fun updateCursor(x: Float, y: Float) {

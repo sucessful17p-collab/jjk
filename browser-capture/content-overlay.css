@@ -1,0 +1,17 @@
+#mindvault-access-pointer {
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  width: 34px !important;
+  height: 34px !important;
+  border: 3px solid #a5f3fc !important;
+  border-radius: 9999px !important;
+  background: rgb(34 211 238 / 24%) !important;
+  box-shadow: 0 0 0 4px rgb(8 145 178 / 25%), 0 0 22px rgb(34 211 238 / 70%) !important;
+  pointer-events: none !important;
+  transform: translate(-50%, -50%) !important;
+  display: none;
+}
+#mindvault-access-pointer[data-dwell="true"] {
+  border-color: #fde68a !important;
+  box-shadow: 0 0 0 5px rgb(245 158 11 / 35%), 0 0 24px rgb(245 158 11 / 80%) !important;
+}

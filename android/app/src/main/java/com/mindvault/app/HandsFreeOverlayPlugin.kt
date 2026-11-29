@@ -1,9 +1,6 @@
 package com.mindvault.app
 
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -33,33 +30,6 @@ class HandsFreeOverlayPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun hasOverlayPermission(call: PluginCall) {
-        val hasPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Settings.canDrawOverlays(context)
-        } else {
-            true
-        }
-        val ret = JSObject().apply {
-            put("granted", hasPermission)
-        }
-        call.resolve(ret)
-    }
-
-    @PluginMethod
-    fun requestOverlayPermission(call: PluginCall) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:${context.packageName}")
-            ).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            context.startActivity(intent)
-        }
-        call.resolve()
-    }
-
-    @PluginMethod
     fun updateCursor(call: PluginCall) {
         val x = call.getDouble("x")?.toFloat() ?: 0f
         val y = call.getDouble("y")?.toFloat() ?: 0f
@@ -82,6 +52,16 @@ class HandsFreeOverlayPlugin : Plugin() {
         val ret = JSObject().apply {
             put("dispatched", success)
         }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun dispatchScroll(call: PluginCall) {
+        val x = call.getDouble("x")?.toFloat() ?: 0f
+        val y = call.getDouble("y")?.toFloat() ?: 0f
+        val deltaY = call.getDouble("deltaY")?.toFloat() ?: 0f
+        val dispatched = MindVaultAccessibilityService.scroll(x, y, deltaY)
+        val ret = JSObject().apply { put("dispatched", dispatched) }
         call.resolve(ret)
     }
 }

@@ -78,7 +78,11 @@ MindVault answers from your unlocked notes locally first and shows exact source 
 
 ## Sign Bridge
 
-Sign Bridge is an experimental, user-controlled communication aid: record a silent clip of up to 10 seconds, review it locally, and approve the exact SHA-256-locked video capsule before Firebase AI Logic sends it to Gemini. The interpretation is explicitly best-effort, editable, and not a certified translation; private or sensitive content should not be sent. A separate review and capsule approval is required before the corrected text can be used for Google Search grounding, and returned source links and required Search suggestions are displayed when provided.
+Sign Bridge is an experimental, user-controlled communication aid: recognize isolated ASL words locally or record a silent clip, review the resulting text, and approve a separate capsule before Firebase AI Logic sends the query to Gemini and Google Search. Gemini's text answer can be read aloud using the device's built-in speech voice; this is local text-to-speech, not Gemini-generated audio. The recognizer does not translate full sign-language grammar, and MindVault does not generate signed responses or sign-language video.
+
+## Chrome hands-free page layer
+
+Build the Manifest V3 extension with `npm run build:chrome-extension`, then load `browser-capture/extension-build` from `chrome://extensions` using **Developer mode → Load unpacked**. Click the extension icon on a regular web page, open **Hands-free page layer**, connect that tab, and explicitly start the camera. Face or hand landmarks are processed in the extension side panel; only normalized pointer, scroll, and selection events are sent to the active page. The extension cannot overlay Chrome's own interface, protected pages such as `chrome://`, or unrelated desktop apps. Android provides a separate APK accessibility-service path for cursor, taps, and swipes; camera tracking may pause when MindVault is backgrounded, so keep it visible or use split screen.
 
 ## Firewall Jutsu
 

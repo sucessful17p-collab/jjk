@@ -4,5 +4,5 @@
     <string name="title_activity_main">MindVault</string>
     <string name="package_name">com.mindvault.app</string>
     <string name="custom_url_scheme">com.mindvault.app</string>
-    <string name="accessibility_service_description">MindVault Hands-Free Accessibility Service allows controlling your device and any app using face and hand gestures.</string>
+    <string name="accessibility_service_description">MindVault uses local camera landmarks to show a hands-free pointer and dispatch user gestures. It does not read screen content. Camera tracking may pause when MindVault is in the background.</string>
 </resources>

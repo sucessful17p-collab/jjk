@@ -14,8 +14,9 @@
     <label for="reason">Why does this matter to you?</label>
     <textarea id="reason" rows="3" maxlength="500" placeholder="For my project on…" required></textarea>
     <button id="capture" type="button">Capture highlighted passage</button>
+    <button id="hands-free" class="secondary" type="button">Open hands-free page layer</button>
     <p id="status" role="status" aria-live="polite">Waiting for your capture action.</p>
-    <p class="privacy">Only your highlighted selection, page title, and page URL are copied. MindVault imports it from the clipboard only when you press its import button.</p>
+    <p class="privacy">Capture reads only the highlighted selection after you press Capture. The page layer requests camera access only when started and processes video locally. Chrome UI and non-browser apps are outside extension access.</p>
   </main>
   <script src="popup.js"></script>
 </body>

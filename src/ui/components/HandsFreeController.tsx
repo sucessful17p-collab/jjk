@@ -21,11 +21,20 @@ interface Props {
   onZoomChange: (scale: number) => void;
   onStatus: (status: string) => void;
   onActiveChange: (active: boolean) => void;
+  /** Optional normalized cursor output for a browser extension content script. */
+  onExternalPointerMove?: (point: Point2D | null) => void;
+  onExternalScroll?: (normalizedDelta: number) => void;
+  onExternalSelect?: () => void;
 }
 
 const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
 const FACE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 const HAND_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+function visionWasmUrl(): string {
+  const runtime = (globalThis as typeof globalThis & { chrome?: { runtime?: { getURL?: (path: string) => string } } }).chrome?.runtime;
+  return runtime?.getURL ? runtime.getURL('vendor/mediapipe/wasm') : 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm';
+}
 
 function describeStartupError(error: unknown): string {
   if (error instanceof Error) return `${error.name}: ${error.message || '(no error message)'}`;
@@ -39,7 +48,7 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
@@ -80,6 +89,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     stoppedRef.current = true;
     runningRef.current = false;
     onActiveChange(false);
+    onExternalPointerMove?.(null);
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
     detectorRef.current?.close();
@@ -132,7 +142,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
       const visionRuntime = await import('@mediapipe/tasks-vision');
       if (stoppedRef.current) { startingRef.current = false; return; }
       startupStage = 'downloading MediaPipe WebAssembly runtime';
-      const vision = await visionRuntime.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm');
+      const vision = await visionRuntime.FilesetResolver.forVisionTasks(visionWasmUrl());
       if (stoppedRef.current) { startingRef.current = false; return; }
       if (mode === 'hand') {
         startupStage = 'downloading the hand model';
@@ -172,6 +182,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             if (!indexTip || !thumbTip) {
               setStatus('No hand detected. Keep one hand visible and adjust lighting or camera position.');
               pinchActiveRef.current = false;
+              onExternalPointerMove?.(null);
               if (cursorRef.current) cursorRef.current.style.display = 'none';
               return;
             }
@@ -204,6 +215,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             }
 
             const mapped = mapHandPosition({ x: indexTip.x, y: indexTip.y }, window.innerWidth, window.innerHeight);
+            onExternalPointerMove?.({ x: 1 - indexTip.x, y: indexTip.y });
             const point = {
               x: filterXRef.current.filter(mapped.x, now),
               y: filterYRef.current.filter(mapped.y, now),
@@ -230,7 +242,16 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               const scrollY = scrollFilterRef.current.filter(rawScrollY, now);
               if (previousScrollYRef.current !== null) {
                 const delta = calculateHandScrollDelta(previousScrollYRef.current, scrollY, window.innerHeight, scrollSensitivityRef.current);
-                if (Math.abs(delta) > 1.25) scrollAtPoint(point.x, point.y, delta);
+                if (onExternalScroll) {
+                  const normalizedDelta = Math.max(-0.09, Math.min(0.09, (previousScrollYRef.current - scrollY) * scrollSensitivityRef.current));
+                  if (Math.abs(normalizedDelta) > 0.0015) onExternalScroll(normalizedDelta);
+                } else if (Math.abs(delta) > 1.25) {
+                  if (isAndroidNative()) {
+                    void HandsFreeOverlay.dispatchScroll({ x: point.x, y: point.y, deltaY: delta }).then(result => {
+                      if (!result.dispatched) scrollAtPoint(point.x, point.y, delta);
+                    }).catch(() => scrollAtPoint(point.x, point.y, delta));
+                  } else scrollAtPoint(point.x, point.y, delta);
+                }
               }
               previousScrollYRef.current = scrollY;
               scrollActiveRef.current = true;
@@ -246,7 +267,9 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
 
             const pinching = isPinchGesture({ x: thumbTip.x, y: thumbTip.y }, { x: indexTip.x, y: indexTip.y });
             if (pinching && !pinchActiveRef.current && dwellEnabled) {
-              if (isAndroidNative()) {
+              if (onExternalSelect) {
+                onExternalSelect();
+              } else if (isAndroidNative()) {
                 HandsFreeOverlay.dispatchClick({ x: point.x, y: point.y }).catch(() => {});
               }
               const target = document.elementFromPoint(point.x, point.y)?.closest(FOCUSABLE) || null;
@@ -301,6 +324,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
           const nose = result.faceLandmarks[0]?.[1];
           if (!nose) {
             setStatus('No face detected. Adjust lighting or camera position.');
+            onExternalPointerMove?.(null);
             if (cursorRef.current) cursorRef.current.style.display = 'none';
             dwellTargetRef.current = null;
             dwellFiredRef.current = null;
@@ -313,6 +337,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             x: filterXRef.current.filter(raw.x, now),
             y: filterYRef.current.filter(raw.y, now),
           };
+          onExternalPointerMove?.({ x: point.x / Math.max(1, window.innerWidth), y: point.y / Math.max(1, window.innerHeight) });
           const cursor = cursorRef.current;
           if (cursor) {
             cursor.style.display = 'block';
@@ -321,6 +346,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
           if (isAndroidNative()) {
             HandsFreeOverlay.updateCursor({ x: point.x, y: point.y }).catch(() => {});
           }
+          if (onExternalPointerMove) { dwellTargetRef.current = null; return; }
           if (!dwellEnabled) { dwellTargetRef.current = null; return; }
           const target = document.elementFromPoint(point.x, point.y)?.closest(FOCUSABLE) || null;
           if (!target || target.closest('[data-head-pointer-ignore="true"]')) {

@@ -9,6 +9,7 @@
     "predev": "npm run prepare:asl-assets",
     "build": "npm run prepare:asl-assets && tsc && vite build",
     "prepare:asl-assets": "node scripts/prepare-asl-assets.mjs",
+    "build:chrome-extension": "vite build --config vite.chrome-extension.config.ts && node scripts/package-chrome-extension.mjs",
     "preview": "vite preview",
     "android:sync": "npm run build && cap sync android",
     "android:open": "cap open android",
