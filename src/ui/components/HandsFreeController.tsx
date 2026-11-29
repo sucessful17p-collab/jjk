@@ -181,8 +181,10 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             const result = handDetectorRef.current.detectForVideo(videoRef.current, now);
             const landmarks = result.landmarks[0];
             if (landmarks && onFirewallJutsuTrigger) {
-              const curled = [8, 12, 16, 20].every((tip, i) => landmarks[tip].y > landmarks[[6, 10, 14, 18][i]].y + 0.015);
-              const thumbUp = landmarks[4].y < landmarks[0].y - 0.12 && landmarks[4].y < landmarks[3].y - 0.035;
+              const curled = [12, 16, 20].every((tip, i) => landmarks[tip].y > landmarks[[10, 14, 18][i]].y - 0.005) && landmarks[8].y > landmarks[6].y - 0.02;
+              // Compare the thumb tip to its own base joint, not the wrist: this works
+              // when the hand is tilted or held close to the face/camera.
+              const thumbUp = landmarks[4].y < landmarks[2].y - 0.025;
               if (curled && thumbUp) {
                 thumbsUpSinceRef.current ??= now;
                 if (!thumbsUpTriggeredRef.current && now - thumbsUpSinceRef.current >= 1200) {
