@@ -25,6 +25,7 @@ interface Props {
   onExternalPointerMove?: (point: Point2D | null) => void;
   onExternalScroll?: (normalizedDelta: number) => void;
   onExternalSelect?: () => void;
+  onFirewallJutsuTrigger?: () => void;
 }
 
 const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
@@ -48,7 +49,7 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
@@ -75,6 +76,8 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const zoomScaleRef = useRef(zoomScale);
   const zoomModeRef = useRef(false);
   const scrollSensitivityRef = useRef(scrollSensitivity);
+  const thumbsUpSinceRef = useRef<number | null>(null);
+  const thumbsUpTriggeredRef = useRef(false);
 
   useEffect(() => { zoomScaleRef.current = zoomScale; }, [zoomScale]);
   useEffect(() => { scrollSensitivityRef.current = scrollSensitivity; }, [scrollSensitivity]);
@@ -177,6 +180,21 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
           try {
             const result = handDetectorRef.current.detectForVideo(videoRef.current, now);
             const landmarks = result.landmarks[0];
+            if (landmarks && onFirewallJutsuTrigger) {
+              const curled = [8, 12, 16, 20].every((tip, i) => landmarks[tip].y > landmarks[[6, 10, 14, 18][i]].y + 0.015);
+              const thumbUp = landmarks[4].y < landmarks[0].y - 0.12 && landmarks[4].y < landmarks[3].y - 0.035;
+              if (curled && thumbUp) {
+                thumbsUpSinceRef.current ??= now;
+                if (!thumbsUpTriggeredRef.current && now - thumbsUpSinceRef.current >= 1200) {
+                  thumbsUpTriggeredRef.current = true;
+                  setStatus('Firewall Jutsu activated by thumbs-up.');
+                  onFirewallJutsuTrigger();
+                }
+              } else {
+                thumbsUpSinceRef.current = null;
+                thumbsUpTriggeredRef.current = false;
+              }
+            }
             const indexTip = landmarks?.[8];
             const thumbTip = landmarks?.[4];
             if (!indexTip || !thumbTip) {
@@ -384,7 +402,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
       startingRef.current = false;
       const errorName = typeof error === 'object' && error !== null && 'name' in error ? String(error.name) : '';
       const reason = errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError'
-        ? 'Camera permission was denied. Allow camera access for this site in the browser, reload, and try again.'
+        ? 'Camera access was denied or the permission prompt was dismissed. For the Chrome extension, reopen the hands-free side panel, press Start, and choose Allow on the camera prompt. If no prompt appears, check Chrome camera settings and Windows camera privacy settings.'
         : errorName === 'NotFoundError'
           ? 'No camera was found. Connect or enable a webcam, then try again.'
           : errorName === 'NotReadableError' || errorName === 'TrackStartError'
