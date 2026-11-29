@@ -23,6 +23,9 @@ const HAND_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_lan
 function describeStartupError(error: unknown): string {
   if (error instanceof Error) return `${error.name}: ${error.message || '(no error message)'}`;
   if (typeof error === 'string') return error;
+  if (typeof Event !== 'undefined' && error instanceof Event) {
+    return `Resource loading failed (${error.type} event). Likely blocked by Content Security Policy or network connectivity.`;
+  }
   if (error && typeof error === 'object') {
     try { return JSON.stringify(error); } catch { /* fall through */ }
   }
