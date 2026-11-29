@@ -99,6 +99,8 @@ export interface ContextCapsule {
   selectedExcerpts: string[];
   excludedMemoryIds: string[];
   payloadDigest: string; // SHA-256 of canonical payload
+  /** Digest of an ephemeral attachment approved alongside this capsule. */
+  attachmentDigest?: string;
   approvedAt?: number;
   status: "draft" | "awaiting_approval" | "approved" | "sent" | "cancelled";
 }

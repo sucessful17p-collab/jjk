@@ -25,6 +25,7 @@ import { AuditLogger } from '../audit/auditLogger';
 import { aggregateHybridLedger, formatByteCount } from '../audit/hybridLedger';
 import { AccessibilityCenter, type AccessibilityPreferences } from './components/AccessibilityCenter';
 import { HandsFreeController, type HandsFreeControllerHandle } from './components/HandsFreeController';
+import { SignBridge } from './components/SignBridge';
 import { isAndroidNative } from '../platform/nativeAI';
 
 type Appearance = 'light' | 'dark';
@@ -386,6 +387,8 @@ export const App: React.FC = () => {
               onStopPointer={() => headPointerRef.current?.stop()}
               onCalibratePointer={() => headPointerRef.current?.calibrate()}
             />}
+
+            {activeTab === 'sign-bridge' && <SignBridge />}
 
             {activeTab === 'demo' && (
               <DemoSuite

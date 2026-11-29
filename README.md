@@ -76,6 +76,10 @@ The **Runtime Readiness & Verification** panel runs a harmless `ONLY_ON_DEVICE` 
 
 MindVault answers from your unlocked notes locally first and shows exact source receipts before offering any cloud comparison. A second opinion requires a user-reviewed, redacted excerpt capsule, a locked SHA-256 digest, CapsuleGuard validation, and real Firebase App Check; each cloud claim is verified against only the excerpt that was approved. The Hybrid Ledger reports observed SDK routes, latency, and measured capsule payload bytes so users can see what stayed on-device and what left it.
 
+## Sign Bridge
+
+Sign Bridge is an experimental, user-controlled communication aid: record a silent clip of up to 10 seconds, review it locally, and approve the exact SHA-256-locked video capsule before Firebase AI Logic sends it to Gemini. The interpretation is explicitly best-effort, editable, and not a certified translation; private or sensitive content should not be sent. A separate review and capsule approval is required before the corrected text can be used for Google Search grounding, and returned source links and required Search suggestions are displayed when provided.
+
 ```mermaid
 flowchart LR
   Q[Question] --> L[Local retrieval and answer]

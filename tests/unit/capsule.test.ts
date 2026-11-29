@@ -94,4 +94,19 @@ describe('Private Context Capsule Subsystem', () => {
       )
     ).rejects.toThrow(/tampering detected/);
   });
+
+  it('locks ephemeral sign video attachment digest into capsule approval', async () => {
+    const digest = 'a'.repeat(64);
+    const purpose = `Interpret signed clip ${digest}`;
+    const payloadDigest = await CapsuleBuilder.computePayloadDigest(purpose, [], [], digest);
+    const capsule = {
+      id: 'sign_test', purpose, selectedMemoryIds: [], selectedExcerpts: [],
+      excludedMemoryIds: [], payloadDigest, attachmentDigest: digest,
+      status: 'awaiting_approval' as const,
+    };
+    const approved = await CapsuleGuard.approveCapsule(capsule, [], []);
+    await expect(CapsuleGuard.assertCanTransmit(approved, [], [])).resolves.toBeUndefined();
+    await expect(CapsuleGuard.assertCanTransmit({ ...approved, attachmentDigest: 'b'.repeat(64) }, [], []))
+      .rejects.toThrow(/tampering detected/);
+  });
 });

@@ -13,7 +13,8 @@ export class CapsuleGuard {
     const updatedDigest = await CapsuleBuilder.computePayloadDigest(
       capsule.purpose,
       finalExcerpts,
-      finalMemoryIds
+      finalMemoryIds,
+      capsule.attachmentDigest
     );
 
     return {
@@ -54,7 +55,8 @@ export class CapsuleGuard {
     const currentDigest = await CapsuleBuilder.computePayloadDigest(
       capsule.purpose,
       transmittingExcerpts,
-      transmittingMemoryIds
+      transmittingMemoryIds,
+      capsule.attachmentDigest
     );
 
     if (currentDigest !== capsule.payloadDigest) {

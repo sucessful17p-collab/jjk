@@ -15,12 +15,14 @@ export class CapsuleBuilder {
   public static buildCanonicalPayload(
     purpose: string,
     excerpts: string[],
-    selectedMemoryIds: string[]
+    selectedMemoryIds: string[],
+    attachmentDigest?: string
   ): Record<string, unknown> {
     return {
       purpose: purpose.trim(),
       selectedExcerpts: excerpts.map(e => e.trim()),
       selectedMemoryIds: [...selectedMemoryIds].sort(),
+      ...(attachmentDigest ? { attachmentDigest } : {}),
     };
   }
 
@@ -30,9 +32,10 @@ export class CapsuleBuilder {
   public static async computePayloadDigest(
     purpose: string,
     excerpts: string[],
-    selectedMemoryIds: string[]
+    selectedMemoryIds: string[],
+    attachmentDigest?: string
   ): Promise<string> {
-    const canonical = CapsuleBuilder.buildCanonicalPayload(purpose, excerpts, selectedMemoryIds);
+    const canonical = CapsuleBuilder.buildCanonicalPayload(purpose, excerpts, selectedMemoryIds, attachmentDigest);
     const serialized = canonicalJsonStringify(canonical);
     return await sha256(serialized);
   }

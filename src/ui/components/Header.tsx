@@ -15,6 +15,7 @@ import {
   Sun,
   Moon,
   Accessibility,
+  MessageSquareText,
 } from 'lucide-react';
 import type { DeviceCapabilities } from '../../ai/capabilityResolver';
 
@@ -53,6 +54,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'gems', label: 'Forgotten Gems', icon: History },
     { id: 'privacy', label: 'Privacy & Audit', icon: Shield },
     { id: 'accessibility', label: 'Access & Hands-free', icon: Accessibility },
+    { id: 'sign-bridge', label: 'Sign Bridge', icon: MessageSquareText },
     { id: 'demo', label: 'Demo Suite', icon: Sliders },
   ];
 
