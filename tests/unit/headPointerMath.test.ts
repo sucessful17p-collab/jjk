@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPinchGesture, mapHandPosition, mapHeadPosition, OneEuroFilter } from '../../src/accessibility/headPointerMath';
+import { adjustGestureZoom, calculateHandScrollDelta, isPinchGesture, mapHandPosition, mapHeadPosition, OneEuroFilter } from '../../src/accessibility/headPointerMath';
 
 describe('local head-pointer geometry', () => {
   it('maps mirrored hand movement into the viewport and clamps its edges', () => {
@@ -10,6 +10,15 @@ describe('local head-pointer geometry', () => {
   it('recognizes a thumb/index pinch but not an open-hand spread', () => {
     expect(isPinchGesture({ x: 0.4, y: 0.4 }, { x: 0.42, y: 0.43 })).toBe(true);
     expect(isPinchGesture({ x: 0.3, y: 0.4 }, { x: 0.5, y: 0.4 })).toBe(false);
+  });
+
+  it('maps upward hand movement to downward document offset and bounds gesture zoom', () => {
+    expect(calculateHandScrollDelta(0.6, 0.5, 1000)).toBeGreaterThan(0);
+    expect(calculateHandScrollDelta(0.5, 0.6, 1000)).toBeLessThan(0);
+    expect(adjustGestureZoom(100, 0.1)).toBe(105);
+    expect(adjustGestureZoom(100, -0.1)).toBe(95);
+    expect(adjustGestureZoom(150, 0.1)).toBe(150);
+    expect(adjustGestureZoom(80, -0.1)).toBe(80);
   });
 
   it('keeps the neutral calibration point at the center of the viewport', () => {

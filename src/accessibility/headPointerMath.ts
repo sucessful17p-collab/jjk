@@ -23,6 +23,16 @@ export function isPinchGesture(thumbTip: Point2D, indexTip: Point2D, threshold =
   return Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y) < threshold;
 }
 
+/** Converts an upward hand swipe into increasing document scroll, like touch scrolling. */
+export function calculateHandScrollDelta(previousY: number, currentY: number, viewportHeight: number, sensitivity = 1.6): number {
+  return (previousY - currentY) * viewportHeight * sensitivity;
+}
+
+/** Maps two-hand fingertip separation changes to a bounded app zoom step. */
+export function adjustGestureZoom(currentScale: number, spanDelta: number, step = 5, minimum = 80, maximum = 150): number {
+  return clamp(currentScale + (spanDelta > 0 ? step : -step), minimum, maximum);
+}
+
 /** Lightweight One Euro low-pass filter for jitter-resistant cursor motion. */
 export class OneEuroFilter {
   private previousValue: number | null = null;

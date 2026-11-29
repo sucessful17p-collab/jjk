@@ -7,6 +7,9 @@ export interface AccessibilityPreferences {
   reduceMotion: boolean;
   dwellEnabled: boolean;
   pointerMode: 'face' | 'hand';
+  scrollGestureEnabled: boolean;
+  zoomGestureEnabled: boolean;
+  screenZoom: number;
 }
 
 interface Props {
@@ -14,13 +17,14 @@ interface Props {
   onPreferencesChange: (next: AccessibilityPreferences) => void;
   headPointerActive: boolean;
   headPointerStatus: string;
+  headPointerMode: 'face' | 'hand';
   onPointerModeChange: (mode: 'face' | 'hand') => void;
   onStartPointer: () => void;
   onStopPointer: () => void;
   onCalibratePointer: () => void;
 }
 
-export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreferencesChange, headPointerActive, headPointerStatus, onPointerModeChange, onStartPointer, onStopPointer, onCalibratePointer }) => {
+export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreferencesChange, headPointerActive, headPointerStatus, headPointerMode, onPointerModeChange, onStartPointer, onStopPointer, onCalibratePointer }) => {
   const update = (partial: Partial<AccessibilityPreferences>) => onPreferencesChange({ ...preferences, ...partial });
   return <div className="space-y-5" aria-labelledby="accessibility-title">
     <section className="rounded-2xl border border-vault-electric/25 bg-midnight-900 p-5 shadow-xl">
@@ -44,7 +48,7 @@ export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreference
 
     <section className="head-pointer-section rounded-2xl border border-cyan-300/20 bg-midnight-900 p-5 shadow-xl" aria-labelledby="head-pointer-title">
       <div className="flex flex-wrap items-center gap-2 text-cyan-100"><MousePointer2 className="h-4 w-4"/><h3 id="head-pointer-title" className="text-sm font-semibold">Optional hands-free screen control</h3><span className="ml-auto rounded-full border border-cyan-300/25 px-2 py-1 text-[10px]">MediaPipe · on-device</span></div>
-      <p className="mt-2 max-w-3xl text-xs leading-relaxed text-slate-300">Choose face or hand tracking, then move the pointer with your head or index finger. Face mode selects by holding still over a control; hand mode selects with a thumb-and-index pinch. No face identity or hand identity is created, and camera frames are not uploaded or recorded. The first start downloads the MediaPipe runtime and selected model; camera access begins only after you press Start and approve the browser prompt. Use HTTPS or localhost.</p>
+      <p className="mt-2 max-w-3xl text-xs leading-relaxed text-slate-300">Choose face or hand tracking, then move the pointer with your head or index finger. Face mode selects by holding still over a control; hand mode selects with a thumb-and-index pinch, scrolls with two raised fingers, and zooms when two index fingertips move apart or together. No face identity or hand identity is created, and camera frames are not uploaded or recorded. The first start downloads the MediaPipe runtime and selected model; camera access begins only after you press Start and approve the browser prompt. Use HTTPS or localhost.</p>
       <fieldset className="mt-4" disabled={headPointerActive}>
         <legend className="mb-2 text-xs font-semibold text-slate-200">Choose pointer control</legend>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -66,6 +70,13 @@ export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreference
         <span role="status" aria-live="polite" className="text-xs text-slate-300">{headPointerStatus}</span>
       </div>
       <label className="mt-4 flex items-start gap-3 text-xs text-slate-200"><input type="checkbox" checked={preferences.dwellEnabled} disabled={!headPointerActive} onChange={event => update({ dwellEnabled: event.target.checked })} className="mt-0.5"/><span>{preferences.pointerMode === 'hand' ? 'Enable pinch-to-select' : 'Enable dwell-to-select'}<span className="mt-0.5 block text-[11px] text-slate-400">When off, the pointer moves but will not activate controls.</span></span></label>
+      {preferences.pointerMode === 'hand' && <fieldset className="mt-3 grid gap-2 sm:grid-cols-2" aria-label="Hand gesture options">
+        <label className="flex items-start gap-3 rounded-lg border border-midnight-800 bg-midnight-950/60 p-3 text-xs text-slate-200"><input type="checkbox" checked={preferences.scrollGestureEnabled} onChange={event => update({ scrollGestureEnabled: event.target.checked })} className="mt-0.5"/><span>Two-finger scroll<span className="mt-0.5 block text-[11px] text-slate-400">Hold index and middle fingers up, then move your hand up or down.</span></span></label>
+        <label className="flex items-start gap-3 rounded-lg border border-midnight-800 bg-midnight-950/60 p-3 text-xs text-slate-200"><input type="checkbox" checked={preferences.zoomGestureEnabled} onChange={event => update({ zoomGestureEnabled: event.target.checked })} className="mt-0.5"/><span>Two-hand zoom<span className="mt-0.5 block text-[11px] text-slate-400">Show both hands and move your index fingertips apart to zoom in or together to zoom out.</span></span></label>
+      </fieldset>}
+      <label className="mt-4 block text-xs text-slate-200" htmlFor="mindvault-screen-zoom">Screen zoom <span className="ml-2 font-mono text-vault-electricLight">{preferences.screenZoom}%</span></label>
+      <input id="mindvault-screen-zoom" type="range" min="80" max="150" step="5" value={preferences.screenZoom} onChange={event => update({ screenZoom: Number(event.target.value) })} className="mt-2 w-full accent-cyan-300" aria-label="Screen zoom level" />
+      <p className="mt-1 text-[11px] text-slate-400">{headPointerMode === 'hand' ? 'Two-hand zoom adjusts this app’s page scale; use the slider to reset or fine-tune it.' : 'Adjust page scale for easier reading.'}</p>
       <p className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-[11px] leading-relaxed text-amber-100">This is an optional access aid, not a medical or assistive-device replacement. Hand size, movement, lighting, and camera placement vary; if tracking feels tiring or inaccurate, stop it and use the keyboard or another assistive technology.</p>
     </section>
   </div>;

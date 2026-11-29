@@ -6,6 +6,8 @@ MindVault is installable as a Progressive Web App (PWA) from its HTTPS deploymen
 
 The PWA caches the built application shell for repeat/offline launches. The first visit needs a connection, and external Firebase or MediaPipe model services still need network access when used. Vault data remains in the browser's encrypted IndexedDB storage; installing on a different browser or device does not automatically copy that local vault.
 
+In **Access & Hands-free**, select **Hand pointer** to use the index finger as a pointer, pinch thumb and index to select, raise index and middle fingers to scroll, or move both index fingertips apart/together to adjust in-app zoom. These options require explicit camera start and can be disabled individually.
+
 ## Install the Android APK
 
 The GitHub Actions workflow builds a debug APK on pushes to `master` and on manual workflow runs:

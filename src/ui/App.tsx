@@ -32,7 +32,7 @@ interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
-const ACCESSIBILITY_DEFAULTS: AccessibilityPreferences = { textScale: 'standard', highContrast: false, reduceMotion: false, dwellEnabled: true, pointerMode: 'face' };
+const ACCESSIBILITY_DEFAULTS: AccessibilityPreferences = { textScale: 'standard', highContrast: false, reduceMotion: false, dwellEnabled: true, pointerMode: 'face', scrollGestureEnabled: true, zoomGestureEnabled: true, screenZoom: 100 };
 
 function loadAccessibilityPreferences(): AccessibilityPreferences {
   try {
@@ -44,6 +44,9 @@ function loadAccessibilityPreferences(): AccessibilityPreferences {
       reduceMotion: value.reduceMotion === true,
       dwellEnabled: value.dwellEnabled !== false,
       pointerMode: value.pointerMode === 'hand' ? 'hand' : 'face',
+      scrollGestureEnabled: value.scrollGestureEnabled !== false,
+      zoomGestureEnabled: value.zoomGestureEnabled !== false,
+      screenZoom: typeof value.screenZoom === 'number' ? Math.min(150, Math.max(80, value.screenZoom)) : 100,
     };
   } catch { return ACCESSIBILITY_DEFAULTS; }
 }
@@ -97,6 +100,7 @@ export const App: React.FC = () => {
     document.documentElement.dataset.textScale = accessibilityPreferences.textScale;
     document.documentElement.dataset.highContrast = String(accessibilityPreferences.highContrast);
     document.documentElement.dataset.reduceMotion = String(accessibilityPreferences.reduceMotion);
+    document.documentElement.style.zoom = `${accessibilityPreferences.screenZoom}%`;
   }, [accessibilityPreferences]);
 
   useEffect(() => {
@@ -292,6 +296,10 @@ export const App: React.FC = () => {
         active={headPointerActive}
         dwellEnabled={accessibilityPreferences.dwellEnabled}
         mode={accessibilityPreferences.pointerMode}
+        scrollEnabled={accessibilityPreferences.scrollGestureEnabled}
+        zoomEnabled={accessibilityPreferences.zoomGestureEnabled}
+        zoomScale={accessibilityPreferences.screenZoom}
+        onZoomChange={screenZoom => handleAccessibilityChange({ ...accessibilityPreferences, screenZoom })}
         onStatus={setHeadPointerStatus}
         onActiveChange={setHeadPointerActive}
       />}
@@ -372,6 +380,7 @@ export const App: React.FC = () => {
               onPreferencesChange={handleAccessibilityChange}
               headPointerActive={headPointerActive}
               headPointerStatus={headPointerStatus}
+              headPointerMode={accessibilityPreferences.pointerMode}
               onPointerModeChange={mode => handleAccessibilityChange({ ...accessibilityPreferences, pointerMode: mode })}
               onStartPointer={() => void headPointerRef.current?.start()}
               onStopPointer={() => headPointerRef.current?.stop()}
