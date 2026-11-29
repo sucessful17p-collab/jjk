@@ -1,6 +1,8 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import type { FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
 import { adjustGestureZoom, calculateHandScrollDelta, isPinchGesture, mapHandPosition, OneEuroFilter, mapHeadPosition, type Point2D } from '../../accessibility/headPointerMath';
+import { isAndroidNative } from '../../platform/nativeAI';
+import { HandsFreeOverlay } from '../../platform/handsFreeOverlay';
 
 export interface HandsFreeControllerHandle {
   start: () => void;
@@ -95,6 +97,9 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     filterXRef.current.reset();
     filterYRef.current.reset();
     if (cursorRef.current) cursorRef.current.style.display = 'none';
+    if (isAndroidNative()) {
+      HandsFreeOverlay.showCursor({ visible: false }).catch(() => {});
+    }
     setStatus('Hands-free pointer stopped. Camera is off.');
   };
 
@@ -201,6 +206,9 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               cursorRef.current.style.display = 'block';
               cursorRef.current.style.transform = `translate3d(${point.x}px, ${point.y}px, 0)`;
             }
+            if (isAndroidNative()) {
+              HandsFreeOverlay.updateCursor({ x: point.x, y: point.y }).catch(() => {});
+            }
 
             const indexPip = landmarks?.[6];
             const middleTip = landmarks?.[12];
@@ -227,6 +235,9 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
 
             const pinching = isPinchGesture({ x: thumbTip.x, y: thumbTip.y }, { x: indexTip.x, y: indexTip.y });
             if (pinching && !pinchActiveRef.current && dwellEnabled) {
+              if (isAndroidNative()) {
+                HandsFreeOverlay.dispatchClick({ x: point.x, y: point.y }).catch(() => {});
+              }
               const target = document.elementFromPoint(point.x, point.y)?.closest(FOCUSABLE) || null;
               if (target && !target.closest('[data-head-pointer-ignore="true"]')) {
                 if (target instanceof HTMLElement) target.click();
@@ -296,6 +307,9 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             cursor.style.display = 'block';
             cursor.style.transform = `translate3d(${point.x}px, ${point.y}px, 0)`;
           }
+          if (isAndroidNative()) {
+            HandsFreeOverlay.updateCursor({ x: point.x, y: point.y }).catch(() => {});
+          }
           if (!dwellEnabled) { dwellTargetRef.current = null; return; }
           const target = document.elementFromPoint(point.x, point.y)?.closest(FOCUSABLE) || null;
           if (!target || target.closest('[data-head-pointer-ignore="true"]')) {
@@ -313,6 +327,9 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
           if (cursor) cursor.style.setProperty('--dwell-progress', String(progress));
           if (elapsed >= 1400 && dwellFiredRef.current !== target) {
             dwellFiredRef.current = target;
+            if (isAndroidNative()) {
+              HandsFreeOverlay.dispatchClick({ x: point.x, y: point.y }).catch(() => {});
+            }
             if (target instanceof HTMLElement) target.click();
             const label = (target.getAttribute('aria-label') || target.textContent || 'control').trim().replace(/\s+/g, ' ').slice(0, 48);
             setStatus(`Selected ${label}. Move your head away to select another control.`);

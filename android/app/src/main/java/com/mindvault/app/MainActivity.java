@@ -25,6 +25,7 @@ public class MainActivity extends BridgeActivity {
       }
     }
     registerPlugin(NativeAIPlugin.class);
+    registerPlugin(HandsFreeOverlayPlugin.class);
     super.onCreate(savedInstanceState);
   }
 }
