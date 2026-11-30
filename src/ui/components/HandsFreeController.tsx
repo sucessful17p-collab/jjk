@@ -26,6 +26,7 @@ interface Props {
   onExternalScroll?: (normalizedDelta: number) => void;
   onExternalSelect?: () => void;
   onFirewallJutsuTrigger?: () => void;
+  onDomainExpansionTrigger?: () => void;
 }
 
 const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
@@ -49,7 +50,7 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger, onDomainExpansionTrigger }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
@@ -78,6 +79,12 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const scrollSensitivityRef = useRef(scrollSensitivity);
   const thumbsUpSinceRef = useRef<number | null>(null);
   const thumbsUpTriggeredRef = useRef(false);
+  const twistStartedRef = useRef(0);
+  const twistLastAngleRef = useRef<number | null>(null);
+  const twistTurnsRef = useRef(0);
+  const domainTriggeredRef = useRef(false);
+  const domainSignStartedRef = useRef(0);
+  const domainSignTriggeredRef = useRef(false);
 
   useEffect(() => { zoomScaleRef.current = zoomScale; }, [zoomScale]);
   useEffect(() => { scrollSensitivityRef.current = scrollSensitivity; }, [scrollSensitivity]);
@@ -196,6 +203,39 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
                 thumbsUpSinceRef.current = null;
                 thumbsUpTriggeredRef.current = false;
               }
+            }
+            if (landmarks && onDomainExpansionTrigger) {
+              const indexMiddleCrossed = Math.hypot(landmarks[8].x - landmarks[12].x, landmarks[8].y - landmarks[12].y) < 0.055;
+              const indexMiddleExtended = landmarks[8].y < landmarks[6].y - 0.025 && landmarks[12].y < landmarks[10].y - 0.025;
+              const ringPinkyCurled = [16, 20].every((tip, i) => landmarks[tip].y > landmarks[[14, 18][i]] - 0.005);
+              if (indexMiddleCrossed && indexMiddleExtended && ringPinkyCurled) {
+                domainSignStartedRef.current ||= now;
+                if (!domainSignTriggeredRef.current && now - domainSignStartedRef.current >= 1300) {
+                  domainSignTriggeredRef.current = true;
+                  onDomainExpansionTrigger();
+                  setStatus('Infinity Domain activated by crossed-finger sign.');
+                }
+              } else { domainSignStartedRef.current = 0; domainSignTriggeredRef.current = false; }
+              const extendedIndex = landmarks[8].y < landmarks[6].y - 0.04;
+              const otherFingersCurled = [12, 16, 20].every((tip, i) => landmarks[tip].y > landmarks[[10, 14, 18][i]]);
+              const dx = landmarks[8].x - landmarks[0].x;
+              const dy = landmarks[8].y - landmarks[0].y;
+              const angle = Math.atan2(dy, dx);
+              if (extendedIndex && otherFingersCurled) {
+                if (!twistStartedRef.current) { twistStartedRef.current = now; twistLastAngleRef.current = angle; twistTurnsRef.current = 0; }
+                else if (twistLastAngleRef.current !== null) {
+                  let delta = angle - twistLastAngleRef.current;
+                  if (delta > Math.PI) delta -= Math.PI * 2;
+                  if (delta < -Math.PI) delta += Math.PI * 2;
+                  if (Math.abs(delta) < 0.65) twistTurnsRef.current += delta;
+                  twistLastAngleRef.current = angle;
+                  if (!domainTriggeredRef.current && now - twistStartedRef.current > 850 && Math.abs(twistTurnsRef.current) > Math.PI * 1.65) {
+                    domainTriggeredRef.current = true;
+                    onDomainExpansionTrigger();
+                    setStatus('Infinity Domain activated.');
+                  }
+                }
+              } else { twistStartedRef.current = 0; twistLastAngleRef.current = null; twistTurnsRef.current = 0; domainTriggeredRef.current = false; }
             }
             const indexTip = landmarks?.[8];
             const thumbTip = landmarks?.[4];

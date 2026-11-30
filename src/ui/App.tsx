@@ -26,7 +26,7 @@ import { aggregateHybridLedger, formatByteCount } from '../audit/hybridLedger';
 import { AccessibilityCenter, type AccessibilityPreferences } from './components/AccessibilityCenter';
 import { HandsFreeController, type HandsFreeControllerHandle } from './components/HandsFreeController';
 import { SignBridge } from './components/SignBridge';
-import { FirewallJutsu, FirewallJutsuOverlay } from './components/FirewallJutsu';
+import { FirewallJutsu, FirewallJutsuOverlay, InfinityDomainOverlay } from './components/FirewallJutsu';
 import { isAndroidNative } from '../platform/nativeAI';
 
 type Appearance = 'light' | 'dark';
@@ -84,6 +84,7 @@ export const App: React.FC = () => {
   const [isInstalled, setIsInstalled] = useState(() => isAndroidNative() || window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [jutsuScreenLocked, setJutsuScreenLocked] = useState(false);
+  const [infinityDomainActive, setInfinityDomainActive] = useState(false);
   const headPointerRef = useRef<HandsFreeControllerHandle>(null);
 
   const handleAccessibilityChange = (next: AccessibilityPreferences) => {
@@ -313,6 +314,7 @@ export const App: React.FC = () => {
           setHeadPointerActive(false);
           setJutsuScreenLocked(true);
         }}
+        onDomainExpansionTrigger={() => setInfinityDomainActive(true)}
       />}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -413,6 +415,7 @@ export const App: React.FC = () => {
       </main>
 
       {isUnlocked && jutsuScreenLocked && <FirewallJutsuOverlay onUnlock={() => setJutsuScreenLocked(false)} />}
+      {isUnlocked && infinityDomainActive && <InfinityDomainOverlay onDismiss={() => setInfinityDomainActive(false)} />}
 
       {/* Subtle Footer */}
       <footer className="border-t border-midnight-900 py-4 text-center text-[11px] font-mono text-slate-600">
