@@ -207,7 +207,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             if (landmarks && onDomainExpansionTrigger) {
               const indexMiddleCrossed = Math.hypot(landmarks[8].x - landmarks[12].x, landmarks[8].y - landmarks[12].y) < 0.055;
               const indexMiddleExtended = landmarks[8].y < landmarks[6].y - 0.025 && landmarks[12].y < landmarks[10].y - 0.025;
-              const ringPinkyCurled = [16, 20].every((tip, i) => landmarks[tip].y > landmarks[[14, 18][i]] - 0.005);
+              const ringPinkyCurled = [[16, 14], [20, 18]].every(([tip, pip]) => landmarks[tip].y > landmarks[pip].y - 0.005);
               if (indexMiddleCrossed && indexMiddleExtended && ringPinkyCurled) {
                 domainSignStartedRef.current ||= now;
                 if (!domainSignTriggeredRef.current && now - domainSignStartedRef.current >= 1300) {
@@ -217,7 +217,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
                 }
               } else { domainSignStartedRef.current = 0; domainSignTriggeredRef.current = false; }
               const extendedIndex = landmarks[8].y < landmarks[6].y - 0.04;
-              const otherFingersCurled = [12, 16, 20].every((tip, i) => landmarks[tip].y > landmarks[[10, 14, 18][i]]);
+              const otherFingersCurled = [[12, 10], [16, 14], [20, 18]].every(([tip, pip]) => landmarks[tip].y > landmarks[pip].y);
               const dx = landmarks[8].x - landmarks[0].x;
               const dy = landmarks[8].y - landmarks[0].y;
               const angle = Math.atan2(dy, dx);
