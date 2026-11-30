@@ -72,7 +72,9 @@ export function FirewallJutsuOverlay({ onUnlock }: { onUnlock: () => void }) {
     else { setError('That code did not match. Try again.'); setPin(''); }
   };
   return <div className="fixed inset-0 z-[200] flex items-center justify-center overflow-hidden bg-[#090b17] p-5" role="dialog" aria-modal="true" aria-labelledby="firewall-title">
-    <div className="jutsu-flames" aria-hidden="true"><span/><span/><span/><span/><span/></div>
+    <div className="jutsu-flash" aria-hidden="true" />
+    <div className="jutsu-flames" aria-hidden="true">{Array.from({ length: 18 }, (_, index) => <span key={index} style={{ '--left': `${(index * 37) % 100}%`, '--tilt': `${(index % 7) * 5 - 15}deg`, animationDelay: `${-((index % 9) * 0.21)}s`, animationDuration: `${1.45 + (index % 5) * 0.24}s` } as React.CSSProperties}/>)}</div>
+    <div className="jutsu-embers" aria-hidden="true">{Array.from({ length: 34 }, (_, index) => <i key={index} style={{ left: `${(index * 53) % 100}%`, animationDelay: `${-((index % 12) * 0.27)}s`, animationDuration: `${1.8 + (index % 6) * 0.35}s` }}/>)}</div>
     <div className="relative z-10 w-full max-w-md rounded-3xl border border-orange-300/30 bg-slate-950/90 p-7 text-center shadow-2xl shadow-orange-500/20 backdrop-blur-xl">
       <Flame className="mx-auto h-12 w-12 text-orange-300" aria-hidden="true"/>
       <p className="mt-3 font-mono text-xs uppercase tracking-[0.35em] text-orange-200">Firewall Jutsu</p>
