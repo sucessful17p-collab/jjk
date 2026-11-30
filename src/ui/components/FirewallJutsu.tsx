@@ -89,6 +89,17 @@ export function FirewallJutsuOverlay({ onUnlock }: { onUnlock: () => void }) {
   </div>;
 }
 
+export function InfinityDomainOverlay({ onDismiss }: { onDismiss: () => void }) {
+  useEffect(() => { const timer = window.setTimeout(onDismiss, 5200); return () => window.clearTimeout(timer); }, [onDismiss]);
+  return <div className="infinity-domain" role="status" aria-live="assertive" aria-label="Infinity Domain visual effect">
+    <div className="infinity-domain__blindfold" aria-hidden="true"><span/><span/></div>
+    <div className="infinity-domain__rings" aria-hidden="true"><i/><i/><i/><i/></div>
+    <div className="infinity-domain__core" aria-hidden="true">∞</div>
+    <p className="infinity-domain__label">INFINITY DOMAIN</p>
+    <p className="infinity-domain__hint">A moment of infinite stillness</p>
+  </div>;
+}
+
 export const FirewallJutsu: React.FC<{ onTriggered: () => void; disabled?: boolean }> = ({ onTriggered, disabled = false }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const handsRef = useRef<HandLandmarker | null>(null);

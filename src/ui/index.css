@@ -396,9 +396,25 @@
 .jutsu-flames span {
   position: absolute; bottom: -20%; left: var(--left, 50%); width: clamp(5rem, 13vw, 10rem); aspect-ratio: .7;
   border-radius: 65% 35% 55% 45%; opacity: 0; filter: blur(3px);
-  background: radial-gradient(ellipse at 50% 75%, #fff7ae 0 9%, #ffc247 22%, #ff5b24 48%, #bd1838 70%, transparent 73%);
+  background: radial-gradient(ellipse at 50% 75%, #fffde0 0 5%, #fff173 13%, #ffb52e 28%, #ff4b18 48%, #b81735 67%, transparent 73%);
+  box-shadow: 0 0 3rem #ff6b1a66, inset 0 0 1.5rem #fff1a855;
   transform: rotate(var(--tilt, 0deg)); animation: jutsu-rise 2.25s ease-out infinite;
 }
+.infinity-domain { position: fixed; inset: 0; z-index: 190; display: grid; place-content: center; justify-items: center; overflow: hidden; color: #eef8ff; background: radial-gradient(ellipse at center, #1d3f68 0%, #101d3e 35%, #080b1c 72%, #03040b 100%); animation: domain-arrive .65s cubic-bezier(.16,1,.3,1) both; pointer-events: none; }
+.infinity-domain::before { content: ""; position: absolute; inset: -50%; opacity: .45; background: repeating-conic-gradient(from 0deg at 50% 50%, transparent 0deg 8deg, #8adfff22 8.2deg 8.5deg, transparent 9deg 16deg); animation: domain-starfield 18s linear infinite; }
+.infinity-domain__rings { position: absolute; width: min(85vw, 85vh); aspect-ratio: 1; }
+.infinity-domain__blindfold { position: absolute; z-index: 2; top: 39%; left: 50%; width: min(72vw, 42rem); height: clamp(3rem, 9vh, 6.5rem); transform: translate(-50%,-50%) scaleX(0); transform-origin: left center; border-radius: 45% 14% 20% 40% / 30% 28% 55% 45%; background: linear-gradient(180deg,#10131c 0%,#090b12 18%,#20283a 45%,#080a10 74%,#03040a 100%); box-shadow: 0 0 24px #9deaff77,0 0 90px #4eb8ff66,inset 0 2px 5px #ffffff30,inset 0 -5px 10px #000; animation: blindfold-wrap .9s cubic-bezier(.2,.8,.2,1) .45s forwards; }
+.infinity-domain__blindfold::before,.infinity-domain__blindfold::after { content:""; position:absolute; top:20%; width:32vw; height:58%; background:linear-gradient(90deg,transparent,#111827 22%,#080a10); filter:drop-shadow(0 0 9px #71dfff88); }
+.infinity-domain__blindfold::before { right:96%; transform:skewY(9deg); border-radius:80% 0 0 30%; } .infinity-domain__blindfold::after { left:96%; transform:scaleX(-1) skewY(9deg); border-radius:80% 0 0 30%; }
+.infinity-domain__blindfold span { position:absolute; inset:0; border-radius:inherit; opacity:.2; background:repeating-linear-gradient(174deg,transparent 0 5px,#aebed51c 6px 7px,transparent 8px 13px); }
+.infinity-domain__rings i { position: absolute; inset: calc(var(--ring) * 9%); border: 1px solid #a7eaff88; border-radius: 50%; box-shadow: 0 0 25px #69d8ff44, inset 0 0 25px #69d8ff22; animation: domain-pulse 2.4s ease-in-out infinite alternate; }
+.infinity-domain__rings i:nth-child(1) { --ring: 0; } .infinity-domain__rings i:nth-child(2) { --ring: 1; animation-delay: .25s; } .infinity-domain__rings i:nth-child(3) { --ring: 2; animation-delay: .5s; } .infinity-domain__rings i:nth-child(4) { --ring: 3; animation-delay: .75s; }
+.infinity-domain__core { position: relative; font: 200 9rem/1 Georgia,serif; color: #e5fbff; text-shadow: 0 0 18px #8be9ff, 0 0 65px #41a7ff; animation: domain-core 3s ease-in-out infinite; }
+.infinity-domain__label,.infinity-domain__hint { position: relative; font-family: ui-monospace,monospace; letter-spacing: .3em; text-align: center; text-shadow: 0 0 20px #6edfff; }
+.infinity-domain__label { margin-top: 1.5rem; font-size: clamp(1rem,3vw,1.5rem); } .infinity-domain__hint { margin-top: .75rem; color: #a9cce8; font-size: .7rem; letter-spacing: .12em; }
+@keyframes domain-arrive { from { opacity: 0; transform: scale(1.08); filter: blur(12px); } to { opacity: 1; transform: scale(1); filter: blur(0); } }
+@keyframes blindfold-wrap { 0% { transform:translate(-50%,-50%) scaleX(0); filter:blur(7px); } 65% { transform:translate(-50%,-50%) scaleX(1.08); filter:blur(0); } 100% { transform:translate(-50%,-50%) scaleX(1); filter:blur(0); } }
+@keyframes domain-starfield { to { transform: rotate(360deg); } } @keyframes domain-pulse { to { transform: scale(.88); opacity: .32; } } @keyframes domain-core { 50% { transform: scale(1.14) rotate(8deg); filter: brightness(1.5); } }
 .jutsu-flames span:nth-child(1) { --left: 8%; --tilt: -10deg; animation-delay: 0s; }
 .jutsu-flames span:nth-child(2) { --left: 28%; --tilt: 8deg; animation-delay: .45s; }
 .jutsu-flames span:nth-child(3) { --left: 48%; --tilt: -5deg; animation-delay: .2s; }
@@ -410,3 +426,4 @@
   100% { opacity: 0; transform: translateY(-115vh) scale(1.5) rotate(calc(var(--tilt) * -1)); }
 }
 @media (prefers-reduced-motion: reduce) { .jutsu-flames span { animation: none; opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .infinity-domain, .infinity-domain::before, .infinity-domain__rings i, .infinity-domain__core, .infinity-domain__blindfold { animation: none; transform:translate(-50%,-50%) scaleX(1); } }
