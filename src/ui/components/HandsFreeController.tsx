@@ -103,6 +103,8 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const beamChargedRef = useRef(false);
   const bajrangPathRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
   const bajrangTriggeredRef = useRef(false);
+  const bajrangArmedRef = useRef(false);
+  const previousGestureWristRef = useRef<Point2D | null>(null);
 
   useEffect(() => { zoomScaleRef.current = zoomScale; }, [zoomScale]);
   useEffect(() => { scrollSensitivityRef.current = scrollSensitivity; }, [scrollSensitivity]);
@@ -276,12 +278,24 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             const secondHand = result.landmarks[1];
             if (onBajrangGunTrigger && landmarks) {
               const wrist = landmarks[0];
+              const movingWrist = !!previousGestureWristRef.current
+                && Math.hypot(wrist.x - previousGestureWristRef.current.x, wrist.y - previousGestureWristRef.current.y) > 0.008;
+              previousGestureWristRef.current = { x: wrist.x, y: wrist.y };
+              const thumbRaised = landmarks[4].y < landmarks[2].y - 0.045;
+              const thumbExtendedFromPalm = Math.hypot(landmarks[4].x - landmarks[9].x, landmarks[4].y - landmarks[9].y)
+                > Math.hypot(landmarks[3].x - landmarks[9].x, landmarks[3].y - landmarks[9].y) * 1.08;
+              const distinctThumbsUp = thumbRaised && thumbExtendedFromPalm;
               const fistClosed = [[8, 6], [12, 10], [16, 14], [20, 18]].every(([tipIndex, pipIndex]) => {
                 const tip = landmarks[tipIndex];
                 const pip = landmarks[pipIndex];
                 return Math.hypot(tip.x - wrist.x, tip.y - wrist.y) < Math.hypot(pip.x - wrist.x, pip.y - wrist.y) * 1.08;
               });
-              if (fistClosed && !bajrangTriggeredRef.current) {
+              const bajrangFist = fistClosed && !distinctThumbsUp;
+              if (bajrangFist && !bajrangTriggeredRef.current) {
+                if (!bajrangArmedRef.current) {
+                  bajrangArmedRef.current = true;
+                  setStatus('Closed fist detected. Keep your thumb tucked and trace a full circle with your wrist.');
+                }
                 const path = bajrangPathRef.current;
                 path.push({ x: wrist.x, y: wrist.y, t: now });
                 while (path.length && now - path[0].t > 2200) path.shift();
@@ -305,10 +319,34 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
                     onBajrangGunTrigger();
                   }
                 }
-              } else if (!fistClosed) {
+              } else if (!bajrangFist) {
                 bajrangPathRef.current = [];
                 bajrangTriggeredRef.current = false;
+                bajrangArmedRef.current = false;
               }
+              // Only a still, clearly extended thumb counts for Firewall Jutsu.
+              // A tucked fist or a moving circular wind-up resets the hold timer.
+              if (onFirewallJutsuTrigger) {
+                const curled = [12, 16, 20].every((tip, i) => landmarks[tip].y > landmarks[[10, 14, 18][i]].y - 0.005) && landmarks[8].y > landmarks[6].y - 0.02;
+                if (curled && distinctThumbsUp && !movingWrist) {
+                  thumbsUpSinceRef.current ??= now;
+                  if (!thumbsUpTriggeredRef.current && now - thumbsUpSinceRef.current >= 1200) {
+                    thumbsUpTriggeredRef.current = true;
+                    setStatus('Firewall Jutsu activated by a still thumbs-up.');
+                    onFirewallJutsuTrigger();
+                  }
+                } else {
+                  thumbsUpSinceRef.current = null;
+                  thumbsUpTriggeredRef.current = false;
+                }
+              }
+            } else {
+              bajrangPathRef.current = [];
+              bajrangTriggeredRef.current = false;
+              bajrangArmedRef.current = false;
+              previousGestureWristRef.current = null;
+              thumbsUpSinceRef.current = null;
+              thumbsUpTriggeredRef.current = false;
             }
             if (onKamehamehaTrigger && landmarks && secondHand) {
               // Bring both wrists together, hold to charge, then thrust them apart.
@@ -335,23 +373,6 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               beamChargeStartedRef.current = null;
               beamChargeSpanRef.current = null;
               beamChargedRef.current = false;
-            }
-            if (landmarks && onFirewallJutsuTrigger) {
-              const curled = [12, 16, 20].every((tip, i) => landmarks[tip].y > landmarks[[10, 14, 18][i]].y - 0.005) && landmarks[8].y > landmarks[6].y - 0.02;
-              // Compare the thumb tip to its own base joint, not the wrist: this works
-              // when the hand is tilted or held close to the face/camera.
-              const thumbUp = landmarks[4].y < landmarks[2].y - 0.025;
-              if (curled && thumbUp) {
-                thumbsUpSinceRef.current ??= now;
-                if (!thumbsUpTriggeredRef.current && now - thumbsUpSinceRef.current >= 1200) {
-                  thumbsUpTriggeredRef.current = true;
-                  setStatus('Firewall Jutsu activated by thumbs-up.');
-                  onFirewallJutsuTrigger();
-                }
-              } else {
-                thumbsUpSinceRef.current = null;
-                thumbsUpTriggeredRef.current = false;
-              }
             }
             if (landmarks && onDomainExpansionTrigger) {
               const indexMiddleCrossed = Math.hypot(landmarks[8].x - landmarks[12].x, landmarks[8].y - landmarks[12].y) < 0.055;
