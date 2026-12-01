@@ -464,3 +464,30 @@
 @keyframes kamehameha-impact { 0% { transform:translate(50%,-50%) scale(0); opacity:1; } 100% { transform:translate(50%,-50%) scale(12); opacity:0; } }
 @keyframes kamehameha-title { from { transform:translateY(12px); opacity:0; } to { transform:translateY(0); opacity:1; } }
 @media (prefers-reduced-motion: reduce) { .kamehameha,.kamehameha__flash,.kamehameha__orb,.kamehameha__orb i,.kamehameha__beam,.kamehameha__impact,.kamehameha__label,.kamehameha__caption { animation:none; } .kamehameha__beam { transform:translateY(-50%) scaleX(1); } .kamehameha__orb { transform:translateY(-50%) scale(1); } .kamehameha__label,.kamehameha__caption { opacity:1; } }
+/* Infinity transformation: blindfold first, white hair reveal second, domain last. */
+.infinity-domain--transform { background:#030611; animation:domain-transform-backdrop 1.1s ease 2.45s both; }
+.infinity-domain--transform::before { opacity:0; animation:domain-starfield 18s linear 3.15s infinite, domain-reveal .7s ease 2.8s both; }
+.infinity-domain__avatar { position:absolute; z-index:1; top:29%; left:50%; width:clamp(8rem,23vw,14rem); height:clamp(10rem,27vw,17rem); transform:translate(-50%,-50%); opacity:0; animation:avatar-arrive .55s ease-out .12s forwards; }
+.infinity-domain__face { position:absolute; z-index:1; left:12%; right:12%; top:28%; bottom:0; border-radius:48% 48% 43% 43% / 35% 35% 55% 55%; background:linear-gradient(135deg,#f4cdb5,#dcae98 62%,#b77f72); box-shadow:inset -12px -7px 20px #5c2c332c,0 8px 30px #0008; }
+.infinity-domain__hair { position:absolute; z-index:3; left:-4%; top:0; width:108%; height:57%; clip-path:polygon(3% 43%,13% 30%,9% 7%,27% 25%,31% 0,43% 22%,57% 0,64% 25%,83% 7%,79% 31%,98% 40%,83% 52%,80% 82%,63% 64%,50% 100%,39% 64%,20% 91%,21% 59%); background:linear-gradient(145deg,#17253c,#314563 60%,#101827); filter:drop-shadow(0 0 8px #64cfff55); animation:hair-turn-white .95s cubic-bezier(.2,.8,.2,1) 1.35s forwards; }
+.infinity-domain--transform .infinity-domain__blindfold { z-index:4; top:39%; width:min(72vw,42rem); animation:blindfold-wrap .82s cubic-bezier(.2,.8,.2,1) .38s forwards; }
+.infinity-domain--transform .infinity-domain__rings i { opacity:0; animation:domain-reveal .8s ease 3s both,domain-pulse 2.4s ease-in-out 3.8s infinite alternate; }
+.infinity-domain--transform .infinity-domain__rings i:nth-child(2) { animation-delay:3.1s,4.05s; }
+.infinity-domain--transform .infinity-domain__rings i:nth-child(3) { animation-delay:3.2s,4.3s; }
+.infinity-domain--transform .infinity-domain__rings i:nth-child(4) { animation-delay:3.3s,4.55s; }
+.infinity-domain--transform .infinity-domain__core { opacity:0; animation:domain-reveal .7s ease 3.25s both,domain-core 3s ease-in-out 3.95s infinite; }
+.infinity-domain--transform .infinity-domain__beam { animation:domain-beam .8s cubic-bezier(.16,1,.3,1) 3.05s forwards; }
+.infinity-domain--transform .infinity-domain__label,.infinity-domain--transform .infinity-domain__hint { opacity:0; animation:domain-reveal .7s ease 3.4s both; }
+.infinity-wave--transform { background:transparent; animation:wave-arrive .7s ease 3.2s both; }
+.infinity-wave--transform::before,.infinity-wave--transform::after { opacity:0; animation:wave-ring 1.25s cubic-bezier(.1,.65,.3,1) 3.2s both; }
+@keyframes domain-transform-backdrop { 0% { background:#030611; } 100% { background:radial-gradient(ellipse at center,#1d3f68 0%,#101d3e 35%,#080b1c 72%,#03040b 100%); } }
+@keyframes avatar-arrive { from { opacity:0; transform:translate(-50%,-44%) scale(.94); } to { opacity:1; transform:translate(-50%,-50%) scale(1); } }
+@keyframes hair-turn-white { 0% { filter:brightness(.5) saturate(.75) drop-shadow(0 0 8px #64cfff55); } 45% { filter:brightness(2.6) saturate(.2) drop-shadow(0 0 22px #b8f4ff); } 100% { background:linear-gradient(145deg,#fff 0%,#dff8ff 48%,#94c9e5 100%); filter:brightness(1.2) drop-shadow(0 0 18px #a4edff); } }
+@keyframes domain-reveal { from { opacity:0; } to { opacity:1; } }
+@media (prefers-reduced-motion: reduce) {
+  .infinity-domain--transform { background:radial-gradient(ellipse at center,#1d3f68 0%,#101d3e 35%,#080b1c 72%,#03040b 100%); }
+  .infinity-domain--transform::before,.infinity-domain--transform .infinity-domain__rings i,.infinity-domain--transform .infinity-domain__core,.infinity-domain--transform .infinity-domain__label,.infinity-domain--transform .infinity-domain__hint,.infinity-domain__avatar,.infinity-domain__hair { opacity:1; animation:none; }
+  .infinity-domain__hair { background:linear-gradient(145deg,#fff 0%,#dff8ff 48%,#94c9e5 100%); }
+  .infinity-domain--transform .infinity-domain__blindfold { transform:translate(-50%,-50%) scaleX(1); animation:none; }
+  .infinity-wave--transform::before,.infinity-wave--transform::after { opacity:.3; animation:none; }
+}
