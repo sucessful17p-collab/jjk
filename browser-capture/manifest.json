@@ -9,7 +9,7 @@
   "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
   "side_panel": { "default_path": "sidepanel.html" },
   "action": {
-    "default_title": "Capture highlighted text for MindVault",
+    "default_title": "MindVault Focus Capture & Assistive Tools",
     "default_popup": "popup.html"
   }
 }

@@ -13,6 +13,11 @@ export default defineConfig({
   build: {
     outDir: resolve(root, 'browser-capture/extension-build'),
     emptyOutDir: true,
-    rollupOptions: { input: resolve(root, 'browser-capture/sidepanel.html') },
+    rollupOptions: {
+      input: {
+        sidepanel: resolve(root, 'browser-capture/sidepanel.html'),
+        handsfree: resolve(root, 'browser-capture/handsfree.html'),
+      },
+    },
   },
 });

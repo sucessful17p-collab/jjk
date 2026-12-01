@@ -87,6 +87,15 @@ export const App: React.FC = () => {
   const [infinityDomainActive, setInfinityDomainActive] = useState(false);
   const headPointerRef = useRef<HandsFreeControllerHandle>(null);
 
+  useEffect(() => {
+    if (!isUnlocked) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('mindvaultTab') !== 'sign-bridge') return;
+    setActiveTab('sign-bridge');
+    url.searchParams.delete('mindvaultTab');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [isUnlocked]);
+
   const handleAccessibilityChange = (next: AccessibilityPreferences) => {
     setAccessibilityPreferences(next);
     try { window.localStorage.setItem('mindvault-accessibility', JSON.stringify(next)); } catch { /* settings remain active for this session */ }

@@ -3,15 +3,29 @@ const button = document.querySelector('#capture');
 const reasonField = document.querySelector('#reason');
 const status = document.querySelector('#status');
 const handsFreeButton = document.querySelector('#hands-free');
+const signBridgeButton = document.querySelector('#sign-bridge');
 
 handsFreeButton.addEventListener('click', async () => {
   handsFreeButton.disabled = true;
   try {
-    await chrome.sidePanel.open({ windowId: chrome.windows.WINDOW_ID_CURRENT });
+    // Camera permission prompts can be suppressed by Chrome inside side panels.
+    // A visible extension tab gives getUserMedia a normal user-facing context.
+    await chrome.tabs.create({ url: chrome.runtime.getURL('handsfree.html') });
     window.close();
   } catch {
-    status.textContent = 'Could not open the side panel. Use Chrome 116 or newer and allow the extension on this tab.';
+    status.textContent = 'Could not open the hands-free tab. Reload the extension and try again.';
     handsFreeButton.disabled = false;
+  }
+});
+
+signBridgeButton.addEventListener('click', async () => {
+  signBridgeButton.disabled = true;
+  try {
+    await chrome.tabs.create({ url: 'https://jjk-4ice.onrender.com/?mindvaultTab=sign-bridge' });
+    window.close();
+  } catch {
+    status.textContent = 'Could not open MindVault Sign Bridge. Check your connection and try again.';
+    signBridgeButton.disabled = false;
   }
 });
 
