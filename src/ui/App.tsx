@@ -27,7 +27,7 @@ import { AccessibilityCenter, type AccessibilityPreferences } from './components
 import { HandsFreeController, type HandsFreeControllerHandle } from './components/HandsFreeController';
 import type { FaceEffectCapture } from './components/HandsFreeController';
 import { SignBridge } from './components/SignBridge';
-import { FirewallJutsu, FirewallJutsuOverlay, InfinityDomainOverlay, KamehamehaOverlay } from './components/FirewallJutsu';
+import { FirewallJutsu, FirewallJutsuOverlay, InfinityDomainOverlay, KamehamehaOverlay, BajrangGunOverlay } from './components/FirewallJutsu';
 import { isAndroidNative } from '../platform/nativeAI';
 
 type Appearance = 'light' | 'dark';
@@ -100,6 +100,8 @@ export const App: React.FC = () => {
   }, []);
   const [kamehamehaActive, setKamehamehaActive] = useState(false);
   const dismissKamehameha = useCallback(() => setKamehamehaActive(false), []);
+  const [bajrangGunActive, setBajrangGunActive] = useState(false);
+  const dismissBajrangGun = useCallback(() => setBajrangGunActive(false), []);
   const [faceTemplate, setFaceTemplate] = useState<number[] | null>(null);
   const headPointerRef = useRef<HandsFreeControllerHandle>(null);
 
@@ -345,6 +347,11 @@ export const App: React.FC = () => {
           setHeadPointerActive(false);
           setKamehamehaActive(true);
         }}
+        onBajrangGunTrigger={() => {
+          headPointerRef.current?.stop();
+          setHeadPointerActive(false);
+          setBajrangGunActive(true);
+        }}
         faceGateEnabled={accessibilityPreferences.faceGateEnabled}
         faceTemplate={faceTemplate}
       />}
@@ -451,6 +458,7 @@ export const App: React.FC = () => {
       {isUnlocked && jutsuScreenLocked && <FirewallJutsuOverlay onUnlock={() => setJutsuScreenLocked(false)} />}
       {isUnlocked && infinityDomainActive && <InfinityDomainOverlay onDismiss={dismissInfinityDomain} portrait={domainPortrait} />}
       {isUnlocked && kamehamehaActive && <KamehamehaOverlay onDismiss={dismissKamehameha} />}
+      {isUnlocked && bajrangGunActive && <BajrangGunOverlay onDismiss={dismissBajrangGun} />}
 
       {/* Subtle Footer */}
       <footer className="border-t border-midnight-900 py-4 text-center text-[11px] font-mono text-slate-600">

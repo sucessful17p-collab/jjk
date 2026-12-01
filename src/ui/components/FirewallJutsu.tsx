@@ -143,6 +143,31 @@ export function KamehamehaOverlay({ onDismiss }: { onDismiss: () => void }) {
   </div>;
 }
 
+export function BajrangGunOverlay({ onDismiss }: { onDismiss: () => void }) {
+  useEffect(() => { const timer = window.setTimeout(onDismiss, 3900); return () => window.clearTimeout(timer); }, [onDismiss]);
+  return <div className="bajrang-gun" role="status" aria-live="assertive" aria-label="Gomu Gomu no Bajrang Gun punch animation">
+    <div className="bajrang-gun__storm" aria-hidden="true" />
+    <div className="bajrang-gun__shockwave" aria-hidden="true"><i/><i/><i/></div>
+    <div className="bajrang-gun__impact" aria-hidden="true" />
+    <svg className="bajrang-gun__fist" viewBox="0 0 400 320" role="img" aria-label="A giant glowing, stylized fist punching forward">
+      <defs>
+        <linearGradient id="bajrang-fist-fill" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fffbe1"/><stop offset=".38" stopColor="#ffd56a"/><stop offset=".76" stopColor="#ff9b2f"/><stop offset="1" stopColor="#c94125"/></linearGradient>
+        <radialGradient id="bajrang-fist-glow"><stop stopColor="#fff9d9" stopOpacity=".9"/><stop offset="1" stopColor="#ff8a27" stopOpacity="0"/></radialGradient>
+      </defs>
+      <ellipse cx="218" cy="178" rx="190" ry="146" fill="url(#bajrang-fist-glow)"/>
+      <g stroke="#6a2419" strokeWidth="8" strokeLinejoin="round" strokeLinecap="round">
+        <path fill="#f5a03b" d="M22 193 133 170l48 77-120 41-42-39z"/>
+        <path fill="url(#bajrang-fist-fill)" d="M69 211 155 185l18-56q5-17 21-15l13 2 4-48q2-20 21-19 20 1 19 21l-2 50 16-54q6-18 25-12 19 7 11 26l-17 52 27-39q11-15 27-5 16 11 5 28l-24 39 24-21q15-12 28 1 13 15-1 29l-46 48q-23 23-57 29l-81 14-86 34z"/>
+        <path fill="none" stroke="#fff3c1" strokeWidth="6" d="m204 119 40 6m-35 16 49 8m-17-31 42 9m-22 16 39 7m-49 23 62 9"/>
+        <path fill="none" stroke="#a84a24" strokeWidth="5" d="m107 220 48-15m-31 46 45-18"/>
+      </g>
+    </svg>
+    <p className="bajrang-gun__title">GOMU GOMU NO</p>
+    <h2 className="bajrang-gun__name">BAJRANG GUN</h2>
+    <p className="bajrang-gun__caption">Arm-circle wind-up · impact!</p>
+  </div>;
+}
+
 export const FirewallJutsu: React.FC<{ onTriggered: () => void; disabled?: boolean }> = ({ onTriggered, disabled = false }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const handsRef = useRef<HandLandmarker | null>(null);

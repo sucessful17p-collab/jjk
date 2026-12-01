@@ -36,6 +36,7 @@ interface Props {
   onFirewallJutsuTrigger?: () => void;
   onDomainExpansionTrigger?: (capture: FaceEffectCapture | null) => void;
   onKamehamehaTrigger?: () => void;
+  onBajrangGunTrigger?: () => void;
   faceGateEnabled?: boolean;
   faceTemplate?: number[] | null;
 }
@@ -61,7 +62,7 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, faceGateEnabled = false, faceTemplate = null }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, faceGateEnabled = false, faceTemplate = null }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
@@ -100,6 +101,8 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const beamChargeStartedRef = useRef<number | null>(null);
   const beamChargeSpanRef = useRef<number | null>(null);
   const beamChargedRef = useRef(false);
+  const bajrangPathRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
+  const bajrangTriggeredRef = useRef(false);
 
   useEffect(() => { zoomScaleRef.current = zoomScale; }, [zoomScale]);
   useEffect(() => { scrollSensitivityRef.current = scrollSensitivity; }, [scrollSensitivity]);
@@ -271,6 +274,42 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             const result = handDetectorRef.current.detectForVideo(videoRef.current, now);
             const landmarks = result.landmarks[0];
             const secondHand = result.landmarks[1];
+            if (onBajrangGunTrigger && landmarks) {
+              const wrist = landmarks[0];
+              const fistClosed = [[8, 6], [12, 10], [16, 14], [20, 18]].every(([tipIndex, pipIndex]) => {
+                const tip = landmarks[tipIndex];
+                const pip = landmarks[pipIndex];
+                return Math.hypot(tip.x - wrist.x, tip.y - wrist.y) < Math.hypot(pip.x - wrist.x, pip.y - wrist.y) * 1.08;
+              });
+              if (fistClosed && !bajrangTriggeredRef.current) {
+                const path = bajrangPathRef.current;
+                path.push({ x: wrist.x, y: wrist.y, t: now });
+                while (path.length && now - path[0].t > 2200) path.shift();
+                if (path.length >= 10 && now - path[0].t >= 650) {
+                  const center = path.reduce((sum, point) => ({ x: sum.x + point.x / path.length, y: sum.y + point.y / path.length }), { x: 0, y: 0 });
+                  const radii = path.map(point => Math.hypot(point.x - center.x, point.y - center.y));
+                  const radius = radii.reduce((sum, value) => sum + value, 0) / radii.length;
+                  let rotation = 0;
+                  for (let i = 1; i < path.length; i++) {
+                    const before = Math.atan2(path[i - 1].y - center.y, path[i - 1].x - center.x);
+                    const after = Math.atan2(path[i].y - center.y, path[i].x - center.x);
+                    let delta = after - before;
+                    if (delta > Math.PI) delta -= Math.PI * 2;
+                    if (delta < -Math.PI) delta += Math.PI * 2;
+                    if (Math.abs(delta) < 1.2) rotation += delta;
+                  }
+                  if (radius >= 0.035 && radius <= 0.3 && Math.abs(rotation) >= Math.PI * 1.7) {
+                    bajrangTriggeredRef.current = true;
+                    bajrangPathRef.current = [];
+                    setStatus('Bajrang Gun wind-up detected. Launching impact effect.');
+                    onBajrangGunTrigger();
+                  }
+                }
+              } else if (!fistClosed) {
+                bajrangPathRef.current = [];
+                bajrangTriggeredRef.current = false;
+              }
+            }
             if (onKamehamehaTrigger && landmarks && secondHand) {
               // Bring both wrists together, hold to charge, then thrust them apart.
               // This deliberate two-stage movement avoids firing on a simple pose.
