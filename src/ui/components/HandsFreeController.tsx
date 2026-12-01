@@ -101,6 +101,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const beamChargeStartedRef = useRef<number | null>(null);
   const beamChargeSpanRef = useRef<number | null>(null);
   const beamChargedRef = useRef(false);
+  const domainTriggerInProgressRef = useRef(false);
   const bajrangPathRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
   const bajrangTriggeredRef = useRef(false);
   const bajrangArmedRef = useRef(false);
@@ -115,33 +116,61 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     onStatus(status);
   };
 
-  const triggerDomainExpansion = (video: HTMLVideoElement, timestamp: number) => {
-    let capture: FaceEffectCapture | null = null;
-    try {
-      const landmarks = domainFaceDetectorRef.current?.detectForVideo(video, timestamp).faceLandmarks[0];
-      if (landmarks?.length && video.videoWidth > 0 && video.videoHeight > 0) {
-        const canvas = document.createElement('canvas');
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const context = canvas.getContext('2d');
-        if (context) {
-          context.drawImage(video, 0, 0, canvas.width, canvas.height);
-          capture = {
-            imageDataUrl: canvas.toDataURL('image/jpeg', 0.78),
-            width: canvas.width,
-            height: canvas.height,
-            landmarks: landmarks.map(({ x, y }) => ({ x, y })),
-          };
+  const triggerDomainExpansion = () => {
+    if (domainTriggerInProgressRef.current || !onDomainExpansionTrigger) return;
+    domainTriggerInProgressRef.current = true;
+    setStatus('Gesture recognized. Preparing the face effect locally…');
+    void (async () => {
+      let capture: FaceEffectCapture | null = null;
+      try {
+        let detector = domainFaceDetectorRef.current;
+        if (!detector) {
+          const runtime = await import('@mediapipe/tasks-vision');
+          const vision = await runtime.FilesetResolver.forVisionTasks(visionWasmUrl());
+          const response = await fetch(FACE_MODEL_URL, { mode: 'cors', credentials: 'omit', signal: AbortSignal.timeout(15000) });
+          if (!response.ok) throw new Error(`Face model returned HTTP ${response.status}.`);
+          const model = new Uint8Array(await response.arrayBuffer());
+          detector = await runtime.FaceLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetBuffer: model, delegate: 'CPU' },
+            runningMode: 'VIDEO',
+            numFaces: 1,
+          });
+          if (stoppedRef.current) { detector.close(); return; }
+          domainFaceDetectorRef.current = detector;
         }
+        const video = videoRef.current;
+        if (!video || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+          throw new Error('Camera frame is not ready for face alignment.');
+        }
+        const landmarks = detector.detectForVideo(video, performance.now()).faceLandmarks[0];
+        if (landmarks?.length) {
+          const canvas = document.createElement('canvas');
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          const context = canvas.getContext('2d');
+          if (context) {
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            capture = {
+              imageDataUrl: canvas.toDataURL('image/jpeg', 0.78),
+              width: canvas.width,
+              height: canvas.height,
+              landmarks: landmarks.map(({ x, y }) => ({ x, y })),
+            };
+          }
+        }
+        if (!capture) throw new Error('No face was visible for the effect.');
+      } catch (error) {
+        console.warn('Could not align the local face effect; using its fallback.', error);
+        setStatus(`Face alignment unavailable: ${describeStartupError(error)}.`);
       }
-    } catch (error) {
-      console.warn('Could not capture a local face frame for the visual effect.', error);
-    }
-    onDomainExpansionTrigger?.(capture);
+      if (!stoppedRef.current) onDomainExpansionTrigger(capture);
+      domainTriggerInProgressRef.current = false;
+    })();
   };
 
   const stop = () => {
     stoppedRef.current = true;
+    domainTriggerInProgressRef.current = false;
     runningRef.current = false;
     onActiveChange(false);
     onExternalPointerMove?.(null);
@@ -195,7 +224,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
       await video.play();
 
       startupStage = 'loading MediaPipe JavaScript';
-      setStatus('Loading MediaPipe vision runtime and face model…');
+      setStatus('Loading the on-device vision runtime…');
       const visionRuntime = await import('@mediapipe/tasks-vision');
       if (stoppedRef.current) { startingRef.current = false; return; }
       startupStage = 'downloading MediaPipe WebAssembly runtime';
@@ -233,29 +262,25 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
         if (modelBuffer.byteLength === 0) throw new Error('Hand model download returned an empty file.');
         if (stoppedRef.current) { startingRef.current = false; return; }
         startupStage = 'initializing the local hand model';
-        const detector = await visionRuntime.HandLandmarker.createFromOptions(vision, {
-          baseOptions: { modelAssetBuffer: modelBuffer, delegate: 'CPU' },
-          runningMode: 'VIDEO',
-          numHands: 2,
-        });
+        let detector: HandLandmarker;
+        let gpuAccelerated = true;
+        try {
+          detector = await visionRuntime.HandLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetBuffer: modelBuffer, delegate: 'GPU' },
+            runningMode: 'VIDEO',
+            numHands: 2,
+          });
+        } catch (gpuError) {
+          gpuAccelerated = false;
+          console.info('GPU hand tracking is unavailable; using the CPU delegate.', gpuError);
+          detector = await visionRuntime.HandLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetBuffer: modelBuffer, delegate: 'CPU' },
+            runningMode: 'VIDEO',
+            numHands: 2,
+          });
+        }
         if (stoppedRef.current) { detector.close(); startingRef.current = false; return; }
         handDetectorRef.current = detector;
-        try {
-          startupStage = 'preparing the local face overlay';
-          setStatus('Preparing on-device face alignment for the Infinity effect…');
-          const faceResponse = await fetch(FACE_MODEL_URL, { mode: 'cors', credentials: 'omit' });
-          if (!faceResponse.ok) throw new Error(`Face overlay model returned HTTP ${faceResponse.status}.`);
-          const faceBytes = new Uint8Array(await faceResponse.arrayBuffer());
-          const faceDetector = await visionRuntime.FaceLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetBuffer: faceBytes, delegate: 'CPU' },
-            runningMode: 'VIDEO',
-            numFaces: 1,
-          });
-          if (stoppedRef.current) { faceDetector.close(); startingRef.current = false; return; }
-          domainFaceDetectorRef.current = faceDetector;
-        } catch (error) {
-          setStatus(`Face-aligned Infinity effect unavailable: ${describeStartupError(error)}. Pointer controls still work.`);
-        }
         if (cursorRef.current) cursorRef.current.style.display = 'block';
         pinchActiveRef.current = false;
         scrollActiveRef.current = false;
@@ -263,13 +288,12 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
         scrollFilterRef.current.reset();
         previousHandSpanRef.current = null;
         zoomModeRef.current = false;
-        setStatus(domainFaceDetectorRef.current
-          ? 'Hand pointer ready. Your face stays on-device; the Infinity effect aligns to a temporary local still.'
-          : 'Hand pointer ready. Face alignment could not load; hand pointer still works, but Infinity will use its stylized fallback.');
+        setStatus('Hand pointer ready. Camera frames are processed on-device.');
 
         const processHandFrame = (now: number) => {
           if (stoppedRef.current) return;
           frameRef.current = requestAnimationFrame(processHandFrame);
+          if (domainTriggerInProgressRef.current) return;
           if (!handDetectorRef.current || !videoRef.current || videoRef.current.readyState < 2 || now - lastFrameRef.current < 75) return;
           lastFrameRef.current = now;
           try {
@@ -382,7 +406,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
                 domainSignStartedRef.current ||= now;
                 if (!domainSignTriggeredRef.current && now - domainSignStartedRef.current >= 1300) {
                   domainSignTriggeredRef.current = true;
-                  triggerDomainExpansion(videoRef.current, now);
+                  triggerDomainExpansion();
                   setStatus('Infinity Domain activated by crossed-finger sign.');
                 }
               } else { domainSignStartedRef.current = 0; domainSignTriggeredRef.current = false; }
@@ -401,7 +425,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
                   twistLastAngleRef.current = angle;
                   if (!domainTriggeredRef.current && now - twistStartedRef.current > 850 && Math.abs(twistTurnsRef.current) > Math.PI * 1.65) {
                     domainTriggeredRef.current = true;
-                    triggerDomainExpansion(videoRef.current, now);
+                    triggerDomainExpansion();
                     setStatus('Infinity Domain activated.');
                   }
                 }
@@ -510,14 +534,18 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               }
             }
             pinchActiveRef.current = pinching;
-            if (!pinching) setStatus(dwellEnabled ? 'Hand pointer active. Point with your index finger; pinch to select.' : 'Hand pointer active. Selection is off; enable gesture-to-select to use pinch.');
+            if (!pinching && !bajrangArmedRef.current && !domainTriggerInProgressRef.current) {
+              setStatus(dwellEnabled
+                ? `Hand pointer active${gpuAccelerated ? ' · GPU accelerated' : ' · CPU mode'}. Point with your index finger; pinch to select.`
+                : `Hand pointer active${gpuAccelerated ? ' · GPU accelerated' : ' · CPU mode'}. Selection is off; enable gesture-to-select to use pinch.`);
+            }
           } catch (error) {
             console.warn('Local hand tracking frame failed.', error);
           }
         };
         frameRef.current = requestAnimationFrame(processHandFrame);
         startingRef.current = false;
-        setStatus('Hand pointer active. Point with your index finger; pinch thumb and index to select.');
+        setStatus(`Hand pointer active${gpuAccelerated ? ' · GPU accelerated' : ' · CPU mode'}. Point with your index finger; pinch thumb and index to select.`);
         return;
       }
       startupStage = 'downloading the face model';
@@ -529,16 +557,19 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
       if (stoppedRef.current) { startingRef.current = false; return; }
       startupStage = 'initializing the MediaPipe face model';
       setStatus(`Face model downloaded (${Math.round(modelBuffer.byteLength / 1024)} KB); initializing local tracking…`);
-      const detector = await visionRuntime.FaceLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetBuffer: modelBuffer,
-          delegate: 'CPU',
-        },
-        runningMode: 'VIDEO',
+      const faceOptions = (delegate: 'GPU' | 'CPU') => ({
+        baseOptions: { modelAssetBuffer: modelBuffer, delegate },
+        runningMode: 'VIDEO' as const,
         numFaces: 1,
         outputFaceBlendshapes: false,
         outputFacialTransformationMatrixes: false,
       });
+      let detector: FaceLandmarker;
+      try { detector = await visionRuntime.FaceLandmarker.createFromOptions(vision, faceOptions('GPU')); }
+      catch (gpuError) {
+        console.info('GPU face tracking is unavailable; using the CPU delegate.', gpuError);
+        detector = await visionRuntime.FaceLandmarker.createFromOptions(vision, faceOptions('CPU'));
+      }
       if (stoppedRef.current) { detector.close(); startingRef.current = false; return; }
       detectorRef.current = detector;
       if (cursorRef.current) cursorRef.current.style.display = 'block';
