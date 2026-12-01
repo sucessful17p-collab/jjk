@@ -11,6 +11,13 @@ export interface HandsFreeControllerHandle {
   calibrate: () => void;
 }
 
+export interface FaceEffectCapture {
+  imageDataUrl: string;
+  width: number;
+  height: number;
+  landmarks: Array<{ x: number; y: number }>;
+}
+
 interface Props {
   active: boolean;
   dwellEnabled: boolean;
@@ -27,7 +34,7 @@ interface Props {
   onExternalScroll?: (normalizedDelta: number) => void;
   onExternalSelect?: () => void;
   onFirewallJutsuTrigger?: () => void;
-  onDomainExpansionTrigger?: () => void;
+  onDomainExpansionTrigger?: (capture: FaceEffectCapture | null) => void;
   onKamehamehaTrigger?: () => void;
   faceGateEnabled?: boolean;
   faceTemplate?: number[] | null;
@@ -58,6 +65,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
+  const domainFaceDetectorRef = useRef<FaceLandmarker | null>(null);
   const handDetectorRef = useRef<HandLandmarker | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const frameRef = useRef<number | null>(null);
@@ -102,6 +110,31 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     onStatus(status);
   };
 
+  const triggerDomainExpansion = (video: HTMLVideoElement, timestamp: number) => {
+    let capture: FaceEffectCapture | null = null;
+    try {
+      const landmarks = domainFaceDetectorRef.current?.detectForVideo(video, timestamp).faceLandmarks[0];
+      if (landmarks?.length && video.videoWidth > 0 && video.videoHeight > 0) {
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const context = canvas.getContext('2d');
+        if (context) {
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          capture = {
+            imageDataUrl: canvas.toDataURL('image/jpeg', 0.78),
+            width: canvas.width,
+            height: canvas.height,
+            landmarks: landmarks.map(({ x, y }) => ({ x, y })),
+          };
+        }
+      }
+    } catch (error) {
+      console.warn('Could not capture a local face frame for the visual effect.', error);
+    }
+    onDomainExpansionTrigger?.(capture);
+  };
+
   const stop = () => {
     stoppedRef.current = true;
     runningRef.current = false;
@@ -111,6 +144,8 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     frameRef.current = null;
     detectorRef.current?.close();
     detectorRef.current = null;
+    domainFaceDetectorRef.current?.close();
+    domainFaceDetectorRef.current = null;
     handDetectorRef.current?.close();
     handDetectorRef.current = null;
     streamRef.current?.getTracks().forEach(track => track.stop());
@@ -200,6 +235,22 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
         });
         if (stoppedRef.current) { detector.close(); startingRef.current = false; return; }
         handDetectorRef.current = detector;
+        try {
+          startupStage = 'preparing the local face overlay';
+          setStatus('Preparing on-device face alignment for the Infinity effect…');
+          const faceResponse = await fetch(FACE_MODEL_URL, { mode: 'cors', credentials: 'omit' });
+          if (!faceResponse.ok) throw new Error(`Face overlay model returned HTTP ${faceResponse.status}.`);
+          const faceBytes = new Uint8Array(await faceResponse.arrayBuffer());
+          const faceDetector = await visionRuntime.FaceLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetBuffer: faceBytes, delegate: 'CPU' },
+            runningMode: 'VIDEO',
+            numFaces: 1,
+          });
+          if (stoppedRef.current) { faceDetector.close(); startingRef.current = false; return; }
+          domainFaceDetectorRef.current = faceDetector;
+        } catch (error) {
+          setStatus(`Face-aligned Infinity effect unavailable: ${describeStartupError(error)}. Pointer controls still work.`);
+        }
         if (cursorRef.current) cursorRef.current.style.display = 'block';
         pinchActiveRef.current = false;
         scrollActiveRef.current = false;
@@ -207,7 +258,9 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
         scrollFilterRef.current.reset();
         previousHandSpanRef.current = null;
         zoomModeRef.current = false;
-        setStatus('Hand found? Point with your index finger; pinch thumb and index to select.');
+        setStatus(domainFaceDetectorRef.current
+          ? 'Hand pointer ready. Your face stays on-device; the Infinity effect aligns to a temporary local still.'
+          : 'Hand pointer ready. Face alignment could not load; hand pointer still works, but Infinity will use its stylized fallback.');
 
         const processHandFrame = (now: number) => {
           if (stoppedRef.current) return;
@@ -269,7 +322,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
                 domainSignStartedRef.current ||= now;
                 if (!domainSignTriggeredRef.current && now - domainSignStartedRef.current >= 1300) {
                   domainSignTriggeredRef.current = true;
-                  onDomainExpansionTrigger();
+                  triggerDomainExpansion(videoRef.current, now);
                   setStatus('Infinity Domain activated by crossed-finger sign.');
                 }
               } else { domainSignStartedRef.current = 0; domainSignTriggeredRef.current = false; }
@@ -288,7 +341,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
                   twistLastAngleRef.current = angle;
                   if (!domainTriggeredRef.current && now - twistStartedRef.current > 850 && Math.abs(twistTurnsRef.current) > Math.PI * 1.65) {
                     domainTriggeredRef.current = true;
-                    onDomainExpansionTrigger();
+                    triggerDomainExpansion(videoRef.current, now);
                     setStatus('Infinity Domain activated.');
                   }
                 }

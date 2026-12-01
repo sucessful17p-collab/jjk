@@ -25,6 +25,7 @@ import { AuditLogger } from '../audit/auditLogger';
 import { aggregateHybridLedger, formatByteCount } from '../audit/hybridLedger';
 import { AccessibilityCenter, type AccessibilityPreferences } from './components/AccessibilityCenter';
 import { HandsFreeController, type HandsFreeControllerHandle } from './components/HandsFreeController';
+import type { FaceEffectCapture } from './components/HandsFreeController';
 import { SignBridge } from './components/SignBridge';
 import { FirewallJutsu, FirewallJutsuOverlay, InfinityDomainOverlay, KamehamehaOverlay } from './components/FirewallJutsu';
 import { isAndroidNative } from '../platform/nativeAI';
@@ -86,6 +87,17 @@ export const App: React.FC = () => {
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [jutsuScreenLocked, setJutsuScreenLocked] = useState(false);
   const [infinityDomainActive, setInfinityDomainActive] = useState(false);
+  const [domainPortrait, setDomainPortrait] = useState<FaceEffectCapture | null>(null);
+  const activateInfinityDomain = useCallback((capture: FaceEffectCapture | null) => {
+    headPointerRef.current?.stop();
+    setHeadPointerActive(false);
+    setDomainPortrait(capture);
+    setInfinityDomainActive(true);
+  }, []);
+  const dismissInfinityDomain = useCallback(() => {
+    setInfinityDomainActive(false);
+    setDomainPortrait(null);
+  }, []);
   const [kamehamehaActive, setKamehamehaActive] = useState(false);
   const dismissKamehameha = useCallback(() => setKamehamehaActive(false), []);
   const [faceTemplate, setFaceTemplate] = useState<number[] | null>(null);
@@ -327,7 +339,7 @@ export const App: React.FC = () => {
           setHeadPointerActive(false);
           setJutsuScreenLocked(true);
         }}
-        onDomainExpansionTrigger={() => setInfinityDomainActive(true)}
+        onDomainExpansionTrigger={activateInfinityDomain}
         onKamehamehaTrigger={() => {
           headPointerRef.current?.stop();
           setHeadPointerActive(false);
@@ -437,7 +449,7 @@ export const App: React.FC = () => {
       </main>
 
       {isUnlocked && jutsuScreenLocked && <FirewallJutsuOverlay onUnlock={() => setJutsuScreenLocked(false)} />}
-      {isUnlocked && infinityDomainActive && <InfinityDomainOverlay onDismiss={() => setInfinityDomainActive(false)} />}
+      {isUnlocked && infinityDomainActive && <InfinityDomainOverlay onDismiss={dismissInfinityDomain} portrait={domainPortrait} />}
       {isUnlocked && kamehamehaActive && <KamehamehaOverlay onDismiss={dismissKamehameha} />}
 
       {/* Subtle Footer */}

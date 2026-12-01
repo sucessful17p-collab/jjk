@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Flame, Hand, Wind } from 'lucide-react';
 import type { FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
+import type { FaceEffectCapture } from './HandsFreeController';
 
 const FACE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 const HAND_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -91,12 +92,38 @@ export function FirewallJutsuOverlay({ onUnlock }: { onUnlock: () => void }) {
   </div>;
 }
 
-export function InfinityDomainOverlay({ onDismiss }: { onDismiss: () => void }) {
+export function InfinityDomainOverlay({ onDismiss, portrait = null }: { onDismiss: () => void; portrait?: FaceEffectCapture | null }) {
   useEffect(() => { const timer = window.setTimeout(onDismiss, 7600); return () => window.clearTimeout(timer); }, [onDismiss]);
-  return <><div className="infinity-wave infinity-wave--transform" aria-hidden="true"/><div className="infinity-domain infinity-domain--transform" role="status" aria-live="assertive" aria-label="Blindfold wraps, hair turns white, then Infinity Domain appears">
+  const points = portrait?.landmarks;
+  const eyeLeft = points?.[33];
+  const eyeRight = points?.[263];
+  const eyeCenterY = points ? (points[159].y + points[145].y + points[386].y + points[374].y) / 4 * (portrait?.height ?? 1) : 0;
+  const imageEyeLeft = eyeLeft && portrait ? { x: eyeLeft.x * portrait.width, y: eyeLeft.y * portrait.height } : null;
+  const imageEyeRight = eyeRight && portrait ? { x: eyeRight.x * portrait.width, y: eyeRight.y * portrait.height } : null;
+  const eyeWidth = imageEyeLeft && imageEyeRight ? Math.hypot(imageEyeRight.x - imageEyeLeft.x, imageEyeRight.y - imageEyeLeft.y) : 0;
+  const eyeCenterX = imageEyeLeft && imageEyeRight ? (imageEyeLeft.x + imageEyeRight.x) / 2 : 0;
+  const eyeAngle = imageEyeLeft && imageEyeRight ? Math.atan2(imageEyeRight.y - imageEyeLeft.y, imageEyeRight.x - imageEyeLeft.x) * 180 / Math.PI : 0;
+  const forehead = points?.[10];
+  const hairTop = forehead && portrait ? forehead.y * portrait.height - eyeWidth * 0.62 : 0;
+  const hairBottom = eyeCenterY - eyeWidth * 0.26;
+  const hairLeft = eyeCenterX - eyeWidth * 1.08;
+  const hairRight = eyeCenterX + eyeWidth * 1.08;
+  const hairPath = `M ${hairLeft} ${hairBottom} L ${hairLeft - eyeWidth * 0.05} ${hairTop + eyeWidth * 0.35} L ${eyeCenterX - eyeWidth * 0.76} ${hairTop + eyeWidth * 0.26} L ${eyeCenterX - eyeWidth * 0.57} ${hairTop} L ${eyeCenterX - eyeWidth * 0.22} ${hairTop + eyeWidth * 0.23} L ${eyeCenterX} ${hairTop - eyeWidth * 0.16} L ${eyeCenterX + eyeWidth * 0.23} ${hairTop + eyeWidth * 0.2} L ${eyeCenterX + eyeWidth * 0.62} ${hairTop - eyeWidth * 0.03} L ${eyeCenterX + eyeWidth * 0.65} ${hairTop + eyeWidth * 0.3} L ${hairRight + eyeWidth * 0.04} ${hairTop + eyeWidth * 0.35} L ${hairRight} ${hairBottom} L ${eyeCenterX + eyeWidth * 0.55} ${hairBottom - eyeWidth * 0.3} L ${eyeCenterX + eyeWidth * 0.22} ${hairBottom + eyeWidth * 0.06} L ${eyeCenterX} ${hairBottom - eyeWidth * 0.25} L ${eyeCenterX - eyeWidth * 0.3} ${hairBottom + eyeWidth * 0.04} Z`;
+  const showPortrait = !!portrait && !!imageEyeLeft && !!imageEyeRight && !!forehead && !!points?.[386] && !!points?.[374];
+  return <><div className="infinity-wave infinity-wave--transform" aria-hidden="true"/><div className={`infinity-domain infinity-domain--transform${showPortrait ? ' infinity-domain--portrait' : ''}`} role="status" aria-live="assertive" aria-label="Blindfold wraps over your detected face, hair turns white, then Infinity Domain appears">
     <div className="infinity-domain__beam" aria-hidden="true" />
-    <div className="infinity-domain__avatar" aria-hidden="true"><div className="infinity-domain__face"/><div className="infinity-domain__hair"/></div>
-    <div className="infinity-domain__blindfold" aria-hidden="true"><span/><span/></div>
+    {showPortrait && portrait ? <div className="infinity-domain__portrait-stage" aria-hidden="true">
+      <img src={portrait.imageDataUrl} alt="" />
+      <svg viewBox={`0 0 ${portrait.width} ${portrait.height}`} preserveAspectRatio="xMidYMid meet">
+        <path className="infinity-domain__portrait-hair" d={hairPath} />
+        <g className="infinity-domain__portrait-band" transform={`rotate(${eyeAngle} ${eyeCenterX} ${eyeCenterY})`}>
+          <path d={`M ${eyeCenterX - eyeWidth * 1.55} ${eyeCenterY - eyeWidth * .13} Q ${eyeCenterX} ${eyeCenterY - eyeWidth * .2} ${eyeCenterX + eyeWidth * 1.55} ${eyeCenterY - eyeWidth * .13} L ${eyeCenterX + eyeWidth * 1.55} ${eyeCenterY + eyeWidth * .18} Q ${eyeCenterX} ${eyeCenterY + eyeWidth * .25} ${eyeCenterX - eyeWidth * 1.55} ${eyeCenterY + eyeWidth * .18} Z`} />
+          <path className="infinity-domain__portrait-tail" d={`M ${eyeCenterX - eyeWidth * 1.45} ${eyeCenterY} L ${eyeCenterX - eyeWidth * 2.25} ${eyeCenterY + eyeWidth * .42} L ${eyeCenterX - eyeWidth * 2.05} ${eyeCenterY + eyeWidth * .58} L ${eyeCenterX - eyeWidth * 1.3} ${eyeCenterY + eyeWidth * .18} Z`} />
+          <path className="infinity-domain__portrait-tail" d={`M ${eyeCenterX + eyeWidth * 1.45} ${eyeCenterY} L ${eyeCenterX + eyeWidth * 2.25} ${eyeCenterY + eyeWidth * .42} L ${eyeCenterX + eyeWidth * 2.05} ${eyeCenterY + eyeWidth * .58} L ${eyeCenterX + eyeWidth * 1.3} ${eyeCenterY + eyeWidth * .18} Z`} />
+        </g>
+      </svg>
+    </div> : <div className="infinity-domain__avatar" aria-hidden="true"><div className="infinity-domain__face"/><div className="infinity-domain__hair"/></div>}
+    {!showPortrait && <div className="infinity-domain__blindfold" aria-hidden="true"><span/><span/></div>}
     <div className="infinity-domain__rings" aria-hidden="true"><i/><i/><i/><i/></div>
     <div className="infinity-domain__core" aria-hidden="true">∞</div>
     <p className="infinity-domain__label">INFINITY DOMAIN</p>
