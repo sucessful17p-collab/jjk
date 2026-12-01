@@ -407,6 +407,13 @@
 .infinity-domain__blindfold::before,.infinity-domain__blindfold::after { content:""; position:absolute; top:20%; width:32vw; height:58%; background:linear-gradient(90deg,transparent,#111827 22%,#080a10); filter:drop-shadow(0 0 9px #71dfff88); }
 .infinity-domain__blindfold::before { right:96%; transform:skewY(9deg); border-radius:80% 0 0 30%; } .infinity-domain__blindfold::after { left:96%; transform:scaleX(-1) skewY(9deg); border-radius:80% 0 0 30%; }
 .infinity-domain__blindfold span { position:absolute; inset:0; border-radius:inherit; opacity:.2; background:repeating-linear-gradient(174deg,transparent 0 5px,#aebed51c 6px 7px,transparent 8px 13px); }
+.infinity-domain__beam { position:absolute; z-index:1; top:50%; left:-20%; width:140%; height:clamp(1rem,5vh,3rem); transform:rotate(-8deg) scaleX(0); transform-origin:left; opacity:.8; background:linear-gradient(90deg,transparent,#80eaff33 25%,#defaff 50%,#52bfff88 65%,transparent); filter:blur(5px) drop-shadow(0 0 22px #79eaff); animation:domain-beam .8s cubic-bezier(.16,1,.3,1) .6s forwards; }
+.infinity-wave { position:fixed; inset:0; z-index:188; overflow:hidden; pointer-events:none; background:radial-gradient(ellipse at 50% 90%,#123b7a66,transparent 60%); animation:wave-arrive .4s ease-out both; }
+.infinity-wave::before,.infinity-wave::after { content:""; position:absolute; left:50%; top:52%; width:14vmin; height:14vmin; border:2px solid #a2f5ff; border-radius:50%; transform:translate(-50%,-50%); box-shadow:0 0 20px #38cfff,inset 0 0 20px #38cfff; animation:wave-ring 1.25s cubic-bezier(.1,.65,.3,1) both; }
+.infinity-wave::after { animation-delay:.14s; border-color:#d4fbff; }
+@keyframes domain-beam { to { transform:rotate(-8deg) scaleX(1); opacity:0; } }
+@keyframes wave-arrive { 50% { background:radial-gradient(ellipse at 50% 90%,#54cfff77,transparent 75%); } to { background:transparent; } }
+@keyframes wave-ring { to { width:180vmax; height:180vmax; opacity:0; border-width:0; } }
 .infinity-domain__rings i { position: absolute; inset: calc(var(--ring) * 9%); border: 1px solid #a7eaff88; border-radius: 50%; box-shadow: 0 0 25px #69d8ff44, inset 0 0 25px #69d8ff22; animation: domain-pulse 2.4s ease-in-out infinite alternate; }
 .infinity-domain__rings i:nth-child(1) { --ring: 0; } .infinity-domain__rings i:nth-child(2) { --ring: 1; animation-delay: .25s; } .infinity-domain__rings i:nth-child(3) { --ring: 2; animation-delay: .5s; } .infinity-domain__rings i:nth-child(4) { --ring: 3; animation-delay: .75s; }
 .infinity-domain__core { position: relative; font: 200 9rem/1 Georgia,serif; color: #e5fbff; text-shadow: 0 0 18px #8be9ff, 0 0 65px #41a7ff; animation: domain-core 3s ease-in-out infinite; }
@@ -434,4 +441,26 @@
   100% { opacity: 0; transform: translateY(-115vh) scale(1.5) rotate(calc(var(--tilt) * -1)); }
 }
 @media (prefers-reduced-motion: reduce) { .jutsu-flames span, .jutsu-embers i, .jutsu-flash { animation: none; opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .infinity-domain, .infinity-domain::before, .infinity-domain__rings i, .infinity-domain__core, .infinity-domain__blindfold { animation: none; transform:translate(-50%,-50%) scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .infinity-domain, .infinity-domain::before, .infinity-domain__rings i, .infinity-domain__core, .infinity-domain__blindfold, .infinity-domain__beam, .infinity-wave, .infinity-wave::before, .infinity-wave::after { animation: none; } }
+.kamehameha { position:fixed; inset:0; z-index:190; display:flex; flex-direction:column; justify-content:center; overflow:hidden; pointer-events:none; color:#effbff; background:radial-gradient(ellipse at 18% 55%,#124a8c99,transparent 38%),linear-gradient(110deg,#020817e8,#03142dcc 45%,#020817ee); animation:kamehameha-arrive .32s ease-out both; }
+.kamehameha__flash { position:absolute; inset:0; background:#e5fbff; opacity:0; animation:kamehameha-flash .8s ease-out both; }
+.kamehameha__orb { position:absolute; z-index:2; left:clamp(1rem,8vw,8rem); top:50%; width:clamp(5rem,15vw,12rem); aspect-ratio:1; border-radius:50%; transform:translateY(-50%) scale(.2); background:radial-gradient(circle at 52% 50%,#fff 0 9%,#d9fdff 16%,#54dcff 30%,#1484ff66 53%,transparent 72%); filter:drop-shadow(0 0 18px #5be6ff) drop-shadow(0 0 52px #168bff); animation:kamehameha-charge .7s cubic-bezier(.16,1,.3,1) both; }
+.kamehameha__orb i { position:absolute; inset:-8%; border:2px solid #baf8ffbb; border-radius:50%; animation:kamehameha-orbit .7s ease-out both; }
+.kamehameha__orb i:nth-child(2) { transform:rotate(60deg) scaleX(.45); animation-delay:.08s; }
+.kamehameha__orb i:nth-child(3) { transform:rotate(-60deg) scaleX(.45); animation-delay:.14s; }
+.kamehameha__beam { position:absolute; z-index:1; left:clamp(4rem,12vw,12rem); right:-12%; top:50%; height:clamp(2rem,10vh,7rem); transform:translateY(-50%) scaleX(0); transform-origin:left center; border-radius:50% 60% 60% 50%; background:linear-gradient(180deg,transparent,#67dcff55 14%,#d4fbff 34%,#fff 48%,#58d9ff 59%,#177bff99 82%,transparent); filter:blur(3px) drop-shadow(0 0 15px #a8f4ff) drop-shadow(0 0 45px #188dff); animation:kamehameha-fire .85s cubic-bezier(.12,.8,.22,1) .48s both; }
+.kamehameha__beam::before,.kamehameha__beam::after { content:""; position:absolute; inset:-65% -2%; border-radius:50%; background:linear-gradient(90deg,#8ef5ff99,transparent 75%); filter:blur(22px); }
+.kamehameha__beam i { position:absolute; top:50%; left:3%; width:100%; height:2px; transform:translateY(-50%); background:linear-gradient(90deg,#fff,#b9f8ffdd,transparent); box-shadow:0 0 15px #fff,0 0 40px #5de4ff; }
+.kamehameha__beam i:nth-child(2) { top:30%; height:1px; opacity:.75; }
+.kamehameha__impact { position:absolute; right:4%; top:50%; width:10vmin; aspect-ratio:1; border:2px solid #d8fbff; border-radius:50%; transform:translate(50%,-50%) scale(0); box-shadow:0 0 30px #74eaff,inset 0 0 25px #3caaff; animation:kamehameha-impact .8s ease-out .83s both; }
+.kamehameha__label,.kamehameha__caption { position:relative; z-index:3; margin-left:clamp(1rem,8vw,8rem); width:max-content; max-width:80vw; font-family:ui-monospace,monospace; letter-spacing:.3em; text-shadow:0 0 18px #63dfff,0 2px 10px #001; }
+.kamehameha__label { margin-top:clamp(10rem,30vh,20rem); font-size:clamp(1.25rem,4vw,2.5rem); animation:kamehameha-title .5s ease-out .3s both; }
+.kamehameha__caption { margin-top:.6rem; color:#b5eaff; font-size:clamp(.65rem,1.6vw,.85rem); letter-spacing:.1em; animation:kamehameha-title .5s ease-out .5s both; }
+@keyframes kamehameha-arrive { from { opacity:0; } to { opacity:1; } }
+@keyframes kamehameha-flash { 0%,100% { opacity:0; } 12% { opacity:.8; } }
+@keyframes kamehameha-charge { 0% { transform:translateY(-50%) scale(.2); filter:brightness(.7); } 72% { transform:translateY(-50%) scale(1.12); } 100% { transform:translateY(-50%) scale(.95); filter:brightness(1.3); } }
+@keyframes kamehameha-orbit { from { transform:rotate(0) scale(.45); opacity:0; } to { opacity:1; } }
+@keyframes kamehameha-fire { 0% { transform:translateY(-50%) scaleX(0); opacity:.2; } 28% { opacity:1; } 100% { transform:translateY(-50%) scaleX(1); opacity:.9; } }
+@keyframes kamehameha-impact { 0% { transform:translate(50%,-50%) scale(0); opacity:1; } 100% { transform:translate(50%,-50%) scale(12); opacity:0; } }
+@keyframes kamehameha-title { from { transform:translateY(12px); opacity:0; } to { transform:translateY(0); opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .kamehameha,.kamehameha__flash,.kamehameha__orb,.kamehameha__orb i,.kamehameha__beam,.kamehameha__impact,.kamehameha__label,.kamehameha__caption { animation:none; } .kamehameha__beam { transform:translateY(-50%) scaleX(1); } .kamehameha__orb { transform:translateY(-50%) scale(1); } .kamehameha__label,.kamehameha__caption { opacity:1; } }

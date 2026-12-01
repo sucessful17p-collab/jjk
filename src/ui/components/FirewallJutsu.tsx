@@ -93,12 +93,25 @@ export function FirewallJutsuOverlay({ onUnlock }: { onUnlock: () => void }) {
 
 export function InfinityDomainOverlay({ onDismiss }: { onDismiss: () => void }) {
   useEffect(() => { const timer = window.setTimeout(onDismiss, 5200); return () => window.clearTimeout(timer); }, [onDismiss]);
-  return <div className="infinity-domain" role="status" aria-live="assertive" aria-label="Infinity Domain visual effect">
+  return <><div className="infinity-wave" aria-hidden="true"/><div className="infinity-domain" role="status" aria-live="assertive" aria-label="Infinity Domain visual effect">
+    <div className="infinity-domain__beam" aria-hidden="true" />
     <div className="infinity-domain__blindfold" aria-hidden="true"><span/><span/></div>
     <div className="infinity-domain__rings" aria-hidden="true"><i/><i/><i/><i/></div>
     <div className="infinity-domain__core" aria-hidden="true">∞</div>
     <p className="infinity-domain__label">INFINITY DOMAIN</p>
     <p className="infinity-domain__hint">A moment of infinite stillness</p>
+  </div></>;
+}
+
+export function KamehamehaOverlay({ onDismiss }: { onDismiss: () => void }) {
+  useEffect(() => { const timer = window.setTimeout(onDismiss, 3200); return () => window.clearTimeout(timer); }, [onDismiss]);
+  return <div className="kamehameha" role="status" aria-live="assertive" aria-label="Kamehameha energy beam visual effect">
+    <div className="kamehameha__flash" aria-hidden="true" />
+    <div className="kamehameha__orb" aria-hidden="true"><i/><i/><i/></div>
+    <div className="kamehameha__beam" aria-hidden="true"><i/><i/></div>
+    <div className="kamehameha__impact" aria-hidden="true" />
+    <p className="kamehameha__label">KAMEHAMEHA</p>
+    <p className="kamehameha__caption">Two-hand charge · thrust to launch</p>
   </div>;
 }
 

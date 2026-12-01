@@ -3,6 +3,7 @@ import type { FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
 import { adjustGestureZoom, calculateHandScrollDelta, isPinchGesture, mapHandPosition, OneEuroFilter, mapHeadPosition, scrollAtPoint, type Point2D } from '../../accessibility/headPointerMath';
 import { isAndroidNative } from '../../platform/nativeAI';
 import { HandsFreeOverlay } from '../../platform/handsFreeOverlay';
+import { faceSignature, faceSignaturesMatch } from '../../accessibility/faceGate';
 
 export interface HandsFreeControllerHandle {
   start: () => void;
@@ -27,6 +28,9 @@ interface Props {
   onExternalSelect?: () => void;
   onFirewallJutsuTrigger?: () => void;
   onDomainExpansionTrigger?: () => void;
+  onKamehamehaTrigger?: () => void;
+  faceGateEnabled?: boolean;
+  faceTemplate?: number[] | null;
 }
 
 const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
@@ -50,7 +54,7 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger, onDomainExpansionTrigger }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, faceGateEnabled = false, faceTemplate = null }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
@@ -85,6 +89,9 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const domainTriggeredRef = useRef(false);
   const domainSignStartedRef = useRef(0);
   const domainSignTriggeredRef = useRef(false);
+  const beamChargeStartedRef = useRef<number | null>(null);
+  const beamChargeSpanRef = useRef<number | null>(null);
+  const beamChargedRef = useRef(false);
 
   useEffect(() => { zoomScaleRef.current = zoomScale; }, [zoomScale]);
   useEffect(() => { scrollSensitivityRef.current = scrollSensitivity; }, [scrollSensitivity]);
@@ -154,6 +161,29 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
       startupStage = 'downloading MediaPipe WebAssembly runtime';
       const vision = await visionRuntime.FilesetResolver.forVisionTasks(visionWasmUrl());
       if (stoppedRef.current) { startingRef.current = false; return; }
+      if (faceGateEnabled) {
+        if (!faceTemplate) throw new Error('Face check is on but no person is enrolled this session. Enroll the allowed person in Access & Hands-free first.');
+        startupStage = 'checking the enrolled face locally';
+        setStatus('Face check required before pointer startup. Keep the enrolled face in view…');
+        const faceResponse = await fetch(FACE_MODEL_URL, { mode: 'cors', credentials: 'omit' });
+        if (!faceResponse.ok) throw new Error(`Face check model download returned HTTP ${faceResponse.status}.`);
+        const faceBytes = new Uint8Array(await faceResponse.arrayBuffer());
+        const gate = await visionRuntime.FaceLandmarker.createFromOptions(vision, { baseOptions: { modelAssetBuffer: faceBytes, delegate: 'CPU' }, runningMode: 'VIDEO', numFaces: 1 });
+        try {
+          let matched = false;
+          const deadline = performance.now() + 8000;
+          while (!stoppedRef.current && performance.now() < deadline && !matched) {
+            await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+            if (!videoRef.current || videoRef.current.readyState < 2) continue;
+            const points = gate.detectForVideo(videoRef.current, performance.now()).faceLandmarks[0];
+            const signature = points && faceSignature(points);
+            matched = !!signature && faceSignaturesMatch(faceTemplate, signature);
+          }
+          if (stoppedRef.current) { startingRef.current = false; return; }
+          if (!matched) throw new Error('Face check did not match the person enrolled this session. Pointer stayed off; re-enroll or turn off the optional face check.');
+          setStatus('Face matched locally. Starting pointer…');
+        } finally { gate.close(); }
+      }
       if (mode === 'hand') {
         startupStage = 'downloading the hand model';
         setStatus('Downloading hand landmark model from Google…');
@@ -187,6 +217,33 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
           try {
             const result = handDetectorRef.current.detectForVideo(videoRef.current, now);
             const landmarks = result.landmarks[0];
+            const secondHand = result.landmarks[1];
+            if (onKamehamehaTrigger && landmarks && secondHand) {
+              // Bring both wrists together, hold to charge, then thrust them apart.
+              // This deliberate two-stage movement avoids firing on a simple pose.
+              const wristSpan = Math.hypot(landmarks[0].x - secondHand[0].x, landmarks[0].y - secondHand[0].y);
+              if (!beamChargedRef.current && wristSpan < 0.24) {
+                beamChargeStartedRef.current ??= now;
+                beamChargeSpanRef.current ??= wristSpan;
+                if (now - beamChargeStartedRef.current >= 700) {
+                  beamChargedRef.current = true;
+                  setStatus('Kamehameha charged. Thrust both hands apart to launch.');
+                }
+              } else if (beamChargedRef.current && wristSpan > Math.max(0.46, (beamChargeSpanRef.current ?? 0.24) + 0.22)) {
+                beamChargedRef.current = false;
+                beamChargeStartedRef.current = null;
+                beamChargeSpanRef.current = null;
+                setStatus('Kamehameha launched.');
+                onKamehamehaTrigger();
+              } else if (!beamChargedRef.current && wristSpan >= 0.24) {
+                beamChargeStartedRef.current = null;
+                beamChargeSpanRef.current = null;
+              }
+            } else {
+              beamChargeStartedRef.current = null;
+              beamChargeSpanRef.current = null;
+              beamChargedRef.current = false;
+            }
             if (landmarks && onFirewallJutsuTrigger) {
               const curled = [12, 16, 20].every((tip, i) => landmarks[tip].y > landmarks[[10, 14, 18][i]].y - 0.005) && landmarks[8].y > landmarks[6].y - 0.02;
               // Compare the thumb tip to its own base joint, not the wrist: this works

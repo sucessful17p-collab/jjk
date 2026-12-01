@@ -3,6 +3,7 @@ import { Accessibility, Camera, Contrast, MousePointer2, RotateCcw, Type, Hand, 
 import { FirewallJutsu } from './FirewallJutsu';
 import { isAndroidNative } from '../../platform/nativeAI';
 import { HandsFreeOverlay, checkSystemWideCapabilities } from '../../platform/handsFreeOverlay';
+import { FaceGatePortal } from './FaceGatePortal';
 
 export interface AccessibilityPreferences {
   textScale: 'standard' | 'large' | 'largest';
@@ -14,6 +15,7 @@ export interface AccessibilityPreferences {
   scrollSensitivity: number;
   zoomGestureEnabled: boolean;
   screenZoom: number;
+  faceGateEnabled: boolean;
 }
 
 interface Props {
@@ -27,9 +29,11 @@ interface Props {
   onStopPointer: () => void;
   onCalibratePointer: () => void;
   onJutsuTriggered: () => void;
+  faceTemplate: number[] | null;
+  onFaceTemplateChange: (template: number[] | null) => void;
 }
 
-export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreferencesChange, headPointerActive, headPointerStatus, headPointerMode, onPointerModeChange, onStartPointer, onStopPointer, onCalibratePointer, onJutsuTriggered }) => {
+export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreferencesChange, headPointerActive, headPointerStatus, headPointerMode, onPointerModeChange, onStartPointer, onStopPointer, onCalibratePointer, onJutsuTriggered, faceTemplate, onFaceTemplateChange }) => {
   const [androidCaps, setAndroidCaps] = useState({ isNative: false, accessibilityEnabled: false });
 
   const refreshAndroidCaps = async () => {
@@ -64,7 +68,7 @@ export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreference
 
     <section className="head-pointer-section rounded-2xl border border-cyan-300/20 bg-midnight-900 p-5 shadow-xl" aria-labelledby="head-pointer-title">
       <div className="flex flex-wrap items-center gap-2 text-cyan-100"><MousePointer2 className="h-4 w-4"/><h3 id="head-pointer-title" className="text-sm font-semibold">Optional hands-free screen control</h3><span className="ml-auto rounded-full border border-cyan-300/25 px-2 py-1 text-[10px]">MediaPipe · on-device</span></div>
-      <p className="mt-2 max-w-3xl text-xs leading-relaxed text-slate-300">Choose face or hand tracking, then move the pointer with your head or index finger. Face mode selects by holding still over a control; hand mode selects with a thumb-and-index pinch, scrolls with two raised fingers, and zooms when two index fingertips move apart or together. No face identity or hand identity is created, and camera frames are not uploaded or recorded. The first start downloads the MediaPipe runtime and selected model; camera access begins only after you press Start and approve the browser prompt. Use HTTPS or localhost.</p>
+      <p className="mt-2 max-w-3xl text-xs leading-relaxed text-slate-300">Choose face or hand tracking, then move the pointer with your head or index finger. Face mode selects by holding still over a control; hand mode selects with a thumb-and-index pinch, scrolls with two raised fingers, and zooms when two index fingertips move apart or together. With both hands visible, hold your wrists close for a moment, then thrust them apart to play a Kamehameha-style energy beam animation. No face identity or hand identity is created, and camera frames are not uploaded or recorded. The first start downloads the MediaPipe runtime and selected model; camera access begins only after you press Start and approve the browser prompt. Use HTTPS or localhost.</p>
       <fieldset className="mt-4" disabled={headPointerActive}>
         <legend className="mb-2 text-xs font-semibold text-slate-200">Choose pointer control</legend>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -85,6 +89,7 @@ export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreference
         </>}
         <span role="status" aria-live="polite" className="text-xs text-slate-300">{headPointerStatus}</span>
       </div>
+      <label className="mt-3 flex items-start gap-3 rounded-lg border border-vault-violet/20 bg-midnight-950/70 p-3 text-xs text-slate-200"><input type="checkbox" checked={preferences.faceGateEnabled} onChange={event => update({ faceGateEnabled: event.target.checked })} className="mt-0.5"/><span>Require enrolled face before starting either pointer mode<span className="mt-0.5 block text-[11px] text-slate-400">Off by default. When enabled, enroll above each session; a missing or non-matching face keeps tracking off. This is not secure authentication.</span></span></label>
       <label className="mt-4 flex items-start gap-3 text-xs text-slate-200"><input type="checkbox" checked={preferences.dwellEnabled} disabled={!headPointerActive} onChange={event => update({ dwellEnabled: event.target.checked })} className="mt-0.5"/><span>{preferences.pointerMode === 'hand' ? 'Enable pinch-to-select' : 'Enable dwell-to-select'}<span className="mt-0.5 block text-[11px] text-slate-400">When off, the pointer moves but will not activate controls.</span></span></label>
       {preferences.pointerMode === 'hand' && <fieldset className="mt-3 grid gap-2 sm:grid-cols-2" aria-label="Hand gesture options">
         <label className="flex items-start gap-3 rounded-lg border border-midnight-800 bg-midnight-950/60 p-3 text-xs text-slate-200"><input type="checkbox" checked={preferences.scrollGestureEnabled} onChange={event => update({ scrollGestureEnabled: event.target.checked })} className="mt-0.5"/><span>Two-finger scroll<span className="mt-0.5 block text-[11px] text-slate-400">Raise index and middle fingers; move your hand up to move the page down, or down to move it up.</span></span></label>
@@ -100,6 +105,23 @@ export const AccessibilityCenter: React.FC<Props> = ({ preferences, onPreference
       <p className="mt-1 text-[11px] text-slate-400">{headPointerMode === 'hand' ? 'Two-hand zoom adjusts this app’s page scale; use the slider to reset or fine-tune it.' : 'Adjust page scale for easier reading.'}</p>
       <p className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-[11px] leading-relaxed text-amber-100">This is an optional access aid, not a medical or assistive-device replacement. Hand size, movement, lighting, and camera placement vary; if tracking feels tiring or inaccurate, stop it and use the keyboard or another assistive technology.</p>
     </section>
+
+    <FaceGatePortal enrolled={!!faceTemplate} onEnroll={onFaceTemplateChange} onClear={() => onFaceTemplateChange(null)} />
+
+    {!isAndroidNative() && <section className="rounded-2xl border border-cyan-300/20 bg-midnight-900 p-5 shadow-xl" aria-labelledby="chrome-page-layer-title">
+      <div className="flex flex-wrap items-center gap-2 text-cyan-100"><ExternalLink className="h-4 w-4"/><h3 id="chrome-page-layer-title" className="text-sm font-semibold">Use the pointer on Chrome pages</h3><span className="ml-auto rounded-full border border-cyan-300/25 px-2 py-1 text-[10px]">Separate Chrome extension</span></div>
+      <p className="mt-2 text-xs leading-relaxed text-slate-300">This website can control MindVault only. To move the camera pointer over other Chrome web pages, install the extension separately. It cannot control Chrome’s own controls or other desktop applications.</p>
+      <details className="mt-3 rounded-xl border border-midnight-700 bg-midnight-950 p-3 text-xs text-slate-300">
+        <summary className="cursor-pointer font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">Show Chrome extension setup</summary>
+        <ol className="mt-3 list-inside list-decimal space-y-2 leading-5">
+          <li><a className="text-cyan-200 underline" href="https://github.com/sucessful17p-collab/jjk" target="_blank" rel="noreferrer">Download the MindVault repository ZIP</a> and extract it on the computer.</li>
+          <li>In the extracted project folder, run <code className="rounded bg-midnight-800 px-1">npm install</code>, then <code className="rounded bg-midnight-800 px-1">npm run build:chrome-extension</code>.</li>
+          <li>Open <code className="rounded bg-midnight-800 px-1">chrome://extensions</code>, turn on <b>Developer mode</b>, choose <b>Load unpacked</b>, and select <code className="rounded bg-midnight-800 px-1">browser-capture/extension-build</code>.</li>
+          <li>Click the MindVault extension icon, choose <b>Open hands-free page layer</b>, connect the active tab, then start the camera.</li>
+        </ol>
+        <p className="mt-3 text-[11px] text-slate-400">The camera starts only after you press Start. Connect each tab you want to control. Protected browser pages are blocked by Chrome.</p>
+      </details>
+    </section>}
 
     {isAndroidNative() && (
       <section className="rounded-2xl border border-vault-electric/30 bg-midnight-900 p-5 shadow-xl" aria-labelledby="android-system-wide-title">

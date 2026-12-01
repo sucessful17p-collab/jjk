@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { db } from '../db/database';
 import { vault } from '../crypto/vault';
 import { memoryRepo } from '../db/memoryRepo';
@@ -26,7 +26,7 @@ import { aggregateHybridLedger, formatByteCount } from '../audit/hybridLedger';
 import { AccessibilityCenter, type AccessibilityPreferences } from './components/AccessibilityCenter';
 import { HandsFreeController, type HandsFreeControllerHandle } from './components/HandsFreeController';
 import { SignBridge } from './components/SignBridge';
-import { FirewallJutsu, FirewallJutsuOverlay, InfinityDomainOverlay } from './components/FirewallJutsu';
+import { FirewallJutsu, FirewallJutsuOverlay, InfinityDomainOverlay, KamehamehaOverlay } from './components/FirewallJutsu';
 import { isAndroidNative } from '../platform/nativeAI';
 
 type Appearance = 'light' | 'dark';
@@ -34,7 +34,7 @@ interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
-const ACCESSIBILITY_DEFAULTS: AccessibilityPreferences = { textScale: 'standard', highContrast: false, reduceMotion: false, dwellEnabled: true, pointerMode: 'face', scrollGestureEnabled: true, scrollSensitivity: 2.5, zoomGestureEnabled: true, screenZoom: 100 };
+const ACCESSIBILITY_DEFAULTS: AccessibilityPreferences = { textScale: 'standard', highContrast: false, reduceMotion: false, dwellEnabled: true, pointerMode: 'face', scrollGestureEnabled: true, scrollSensitivity: 2.5, zoomGestureEnabled: true, screenZoom: 100, faceGateEnabled: false };
 
 function loadAccessibilityPreferences(): AccessibilityPreferences {
   try {
@@ -50,6 +50,7 @@ function loadAccessibilityPreferences(): AccessibilityPreferences {
       scrollSensitivity: typeof value.scrollSensitivity === 'number' ? Math.min(4, Math.max(1, value.scrollSensitivity)) : 2.5,
       zoomGestureEnabled: value.zoomGestureEnabled !== false,
       screenZoom: typeof value.screenZoom === 'number' ? Math.min(150, Math.max(80, value.screenZoom)) : 100,
+      faceGateEnabled: value.faceGateEnabled === true,
     };
   } catch { return ACCESSIBILITY_DEFAULTS; }
 }
@@ -85,6 +86,9 @@ export const App: React.FC = () => {
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [jutsuScreenLocked, setJutsuScreenLocked] = useState(false);
   const [infinityDomainActive, setInfinityDomainActive] = useState(false);
+  const [kamehamehaActive, setKamehamehaActive] = useState(false);
+  const dismissKamehameha = useCallback(() => setKamehamehaActive(false), []);
+  const [faceTemplate, setFaceTemplate] = useState<number[] | null>(null);
   const headPointerRef = useRef<HandsFreeControllerHandle>(null);
 
   useEffect(() => {
@@ -324,6 +328,13 @@ export const App: React.FC = () => {
           setJutsuScreenLocked(true);
         }}
         onDomainExpansionTrigger={() => setInfinityDomainActive(true)}
+        onKamehamehaTrigger={() => {
+          headPointerRef.current?.stop();
+          setHeadPointerActive(false);
+          setKamehamehaActive(true);
+        }}
+        faceGateEnabled={accessibilityPreferences.faceGateEnabled}
+        faceTemplate={faceTemplate}
       />}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -408,6 +419,8 @@ export const App: React.FC = () => {
               onStopPointer={() => headPointerRef.current?.stop()}
               onCalibratePointer={() => headPointerRef.current?.calibrate()}
               onJutsuTriggered={() => setJutsuScreenLocked(true)}
+              faceTemplate={faceTemplate}
+              onFaceTemplateChange={setFaceTemplate}
             />}
 
             {activeTab === 'sign-bridge' && <SignBridge />}
@@ -425,6 +438,7 @@ export const App: React.FC = () => {
 
       {isUnlocked && jutsuScreenLocked && <FirewallJutsuOverlay onUnlock={() => setJutsuScreenLocked(false)} />}
       {isUnlocked && infinityDomainActive && <InfinityDomainOverlay onDismiss={() => setInfinityDomainActive(false)} />}
+      {isUnlocked && kamehamehaActive && <KamehamehaOverlay onDismiss={dismissKamehameha} />}
 
       {/* Subtle Footer */}
       <footer className="border-t border-midnight-900 py-4 text-center text-[11px] font-mono text-slate-600">
