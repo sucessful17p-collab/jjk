@@ -14,10 +14,10 @@
     <label for="reason">Why does this matter to you?</label>
     <textarea id="reason" rows="3" maxlength="500" placeholder="For my project on…" required></textarea>
     <button id="capture" type="button">Capture highlighted passage</button>
-    <button id="hands-free" class="secondary" type="button">Open hands-free page layer</button>
+    <button id="hands-free" class="secondary" type="button">Use hands-free controls on this tab</button>
     <button id="sign-bridge" class="secondary" type="button">Open Sign Bridge · ASL → Gemini</button>
     <p id="status" role="status" aria-live="polite">Waiting for your capture action.</p>
-    <p class="privacy">Capture reads only the highlighted selection after you press Capture. Hands-free camera access starts in a full extension tab after you press Start; video is processed locally. Sign Bridge recognizes signs on-device and sends reviewed text to Gemini only after you approve its capsule.</p>
+    <p class="privacy">Capture reads only the highlighted selection after you press Capture. Hands-free controls open in Chrome’s side panel and connect to this page; the camera starts only after you press Start, and frames are processed locally. Sign Bridge recognizes signs on-device and sends reviewed text to Gemini only after you approve its capsule.</p>
   </main>
   <script src="popup.js"></script>
 </body>

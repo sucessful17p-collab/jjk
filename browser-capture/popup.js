@@ -8,12 +8,12 @@ const signBridgeButton = document.querySelector('#sign-bridge');
 handsFreeButton.addEventListener('click', async () => {
   handsFreeButton.disabled = true;
   try {
-    // Camera permission prompts can be suppressed by Chrome inside side panels.
-    // A visible extension tab gives getUserMedia a normal user-facing context.
-    await chrome.tabs.create({ url: chrome.runtime.getURL('handsfree.html') });
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) throw new Error('No active tab is available.');
+    await chrome.sidePanel.open({ tabId: tab.id });
     window.close();
   } catch {
-    status.textContent = 'Could not open the hands-free tab. Reload the extension and try again.';
+    status.textContent = 'Could not open the hands-free side panel. Check that Chrome side panels are enabled, then reload the extension.';
     handsFreeButton.disabled = false;
   }
 });
