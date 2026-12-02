@@ -105,6 +105,15 @@ const SidePanel: React.FC = () => {
     }
     setStatus(`${effect === 'bajrang-gun' ? 'Gum-Gum Bajrang Gun' : effect === 'kamehameha' ? 'Kamehameha' : effect === 'infinity' ? 'Infinity Domain' : 'Firewall Jutsu'} is playing over the page. Camera tracking remains on.`);
   }, [send]);
+  const openGemini = useCallback(async () => {
+    if (!chromeApi) return;
+    try {
+      await chromeApi.tabs.create({ url: 'https://gemini.google.com/app', active: true });
+      setStatus('Gemini opened in a new tab. Camera tracking stays on; reconnect the active tab if you want its controls there.');
+    } catch {
+      setStatus('Could not open Gemini. Check your connection and try again.');
+    }
+  }, []);
   const cameraPromptDismissed = /camera access was denied|permission prompt was dismissed/i.test(status);
   const openCameraPermissionHelper = async () => {
     if (!chromeApi || openingCameraHelper) return;
@@ -127,6 +136,7 @@ const SidePanel: React.FC = () => {
       </fieldset>
       <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={selectionEnabled} onChange={event => setSelectionEnabled(event.target.checked)}/>Enable pinch / dwell selection</label>
       <button type="button" disabled={!connected || active} onClick={() => controller.current?.start()} className="w-full rounded-lg bg-vault-electric px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">{active ? 'Camera pointer running' : 'Start camera pointer'}</button>
+      <button type="button" onClick={() => void openGemini()} className="w-full rounded-lg border border-violet-300/40 bg-violet-300/10 px-3 py-2 text-sm font-semibold text-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-200">Open Gemini in a new tab</button>
       {active && <button type="button" onClick={() => controller.current?.stop()} className="w-full rounded-lg border border-rose-300/40 px-3 py-2 text-sm text-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-200">Stop camera and pointer</button>}
       {cameraPromptDismissed && <button type="button" onClick={() => void openCameraPermissionHelper()} disabled={openingCameraHelper} className="w-full rounded-lg border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm font-semibold text-amber-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200">{openingCameraHelper ? 'Opening permission helper…' : 'Grant camera permission once'}</button>}
       <p role="status" aria-live="polite" className="min-h-9 text-xs text-slate-400">{status}</p>
@@ -135,8 +145,10 @@ const SidePanel: React.FC = () => {
       <h2 id="gesture-effects-title" className="text-sm font-semibold text-slate-100">Gesture effects · hand mode</h2>
       <ul className="space-y-1 text-xs leading-5 text-slate-400">
         <li><strong className="text-orange-200">Firewall Jutsu:</strong> hold a thumbs-up for 1.2 seconds; enter 1234 to close the visual.</li>
-        <li><strong className="text-cyan-200">Infinity:</strong> hold crossed index and middle fingers, or trace a full circle with one raised index finger.</li>
+        <li><strong className="text-cyan-200">Infinity:</strong> hold crossed index and middle fingers, trace a circle with one index finger, or hold both open palms apart.</li>
+        <li><strong className="text-cyan-100">Scroll down during Infinity:</strong> keep both palms open and move them upward slowly; scrolling continues under the effect.</li>
         <li><strong className="text-violet-200">Kamehameha:</strong> hold both hands close, then thrust them apart.</li>
+        <li><strong className="text-violet-100">Open Gemini:</strong> hold a V sign with both hands for 1.1 seconds, or use the button above.</li>
         <li><strong className="text-amber-200">Gum-Gum Bajrang Gun:</strong> keep a closed fist and trace a full circle.</li>
       </ul>
       <div className="grid grid-cols-2 gap-2 pt-1" aria-label="Preview full-screen effects">
@@ -153,6 +165,7 @@ const SidePanel: React.FC = () => {
       onDomainExpansionTrigger={() => { void triggerEffect('infinity'); }}
       onKamehamehaTrigger={() => { void triggerEffect('kamehameha'); }}
       onBajrangGunTrigger={() => { void triggerEffect('bajrang-gun'); }}
+      onOpenGeminiTrigger={() => { void openGemini(); }}
       captureFaceForDomain={false}/>
   </main>;
 };

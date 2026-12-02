@@ -37,6 +37,7 @@ interface Props {
   onDomainExpansionTrigger?: (capture: FaceEffectCapture | null) => void;
   onKamehamehaTrigger?: () => void;
   onBajrangGunTrigger?: () => void;
+  onOpenGeminiTrigger?: () => void;
   /** Skip face-image capture when the target surface cannot safely keep frames private. */
   captureFaceForDomain?: boolean;
   faceGateEnabled?: boolean;
@@ -64,7 +65,7 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, captureFaceForDomain = true, faceGateEnabled = false, faceTemplate = null }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, onOpenGeminiTrigger, captureFaceForDomain = true, faceGateEnabled = false, faceTemplate = null }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
@@ -100,6 +101,10 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const domainTriggeredRef = useRef(false);
   const domainSignStartedRef = useRef(0);
   const domainSignTriggeredRef = useRef(false);
+  const bothPalmsSinceRef = useRef<number | null>(null);
+  const bothPalmsTriggeredRef = useRef(false);
+  const geminiPoseSinceRef = useRef<number | null>(null);
+  const geminiPoseTriggeredRef = useRef(false);
   const beamChargeStartedRef = useRef<number | null>(null);
   const beamChargeSpanRef = useRef<number | null>(null);
   const beamChargedRef = useRef(false);
@@ -307,6 +312,46 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             const result = handDetectorRef.current.detectForVideo(videoRef.current, now);
             const landmarks = result.landmarks[0];
             const secondHand = result.landmarks[1];
+            const fingerExtended = (hand: typeof landmarks, tip: number, pip: number, mcp: number) => {
+              if (!hand) return false;
+              const tipReach = Math.hypot(hand[tip].x - hand[mcp].x, hand[tip].y - hand[mcp].y);
+              const jointReach = Math.hypot(hand[pip].x - hand[mcp].x, hand[pip].y - hand[mcp].y);
+              return tipReach > jointReach * 1.12;
+            };
+            const wristSpan = landmarks && secondHand
+              ? Math.hypot(landmarks[0].x - secondHand[0].x, landmarks[0].y - secondHand[0].y)
+              : 0;
+            const openPalm = (hand: typeof landmarks) => [
+              [8, 6, 5], [12, 10, 9], [16, 14, 13], [20, 18, 17],
+            ].every(([tip, pip, mcp]) => fingerExtended(hand, tip, pip, mcp));
+            const curledFingers = (hand: typeof landmarks) => [[16, 14], [20, 18]].every(([tip, pip]) =>
+              !!hand && Math.hypot(hand[tip].x - hand[0].x, hand[tip].y - hand[0].y)
+                < Math.hypot(hand[pip].x - hand[0].x, hand[pip].y - hand[0].y) * 1.12);
+            const bothPalmsOpen = !!landmarks && !!secondHand && wristSpan > 0.28 && openPalm(landmarks) && openPalm(secondHand);
+            if (bothPalmsOpen && onDomainExpansionTrigger) {
+              bothPalmsSinceRef.current ??= now;
+              if (!bothPalmsTriggeredRef.current && now - bothPalmsSinceRef.current >= 1100) {
+                bothPalmsTriggeredRef.current = true;
+                setStatus('Both open palms held apart. Infinity effect activated; move both hands upward to scroll down.');
+                triggerDomainExpansion();
+              }
+            } else {
+              bothPalmsSinceRef.current = null;
+              bothPalmsTriggeredRef.current = false;
+            }
+            const bothVSigns = !!landmarks && !!secondHand && wristSpan > 0.32
+              && [landmarks, secondHand].every(hand => fingerExtended(hand, 8, 6, 5) && fingerExtended(hand, 12, 10, 9) && curledFingers(hand));
+            if (bothVSigns && onOpenGeminiTrigger) {
+              geminiPoseSinceRef.current ??= now;
+              if (!geminiPoseTriggeredRef.current && now - geminiPoseSinceRef.current >= 1100) {
+                geminiPoseTriggeredRef.current = true;
+                setStatus('Two V signs recognized. Opening Gemini; camera tracking stays on.');
+                onOpenGeminiTrigger();
+              }
+            } else {
+              geminiPoseSinceRef.current = null;
+              geminiPoseTriggeredRef.current = false;
+            }
             if (onBajrangGunTrigger && landmarks) {
               const wrist = landmarks[0];
               const movingWrist = !!previousGestureWristRef.current
@@ -379,7 +424,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               thumbsUpSinceRef.current = null;
               thumbsUpTriggeredRef.current = false;
             }
-            if (onKamehamehaTrigger && landmarks && secondHand) {
+            if (onKamehamehaTrigger && landmarks && secondHand && !bothPalmsOpen) {
               // Bring both wrists together, hold to charge, then thrust them apart.
               // This deliberate two-stage movement avoids firing on a simple pose.
               const wristSpan = Math.hypot(landmarks[0].x - secondHand[0].x, landmarks[0].y - secondHand[0].y);
