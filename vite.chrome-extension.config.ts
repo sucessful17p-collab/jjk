@@ -17,6 +17,7 @@ export default defineConfig({
       input: {
         sidepanel: resolve(root, 'browser-capture/sidepanel.html'),
         handsfree: resolve(root, 'browser-capture/handsfree.html'),
+        cameraPermission: resolve(root, 'browser-capture/camera-permission.html'),
       },
     },
   },

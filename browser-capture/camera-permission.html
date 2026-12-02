@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>MindVault camera permission</title>
+  <link rel="stylesheet" href="camera-permission.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">MINDVAULT · CAMERA SETUP</p>
+    <h1>Allow hands-free camera access</h1>
+    <p class="copy">Chrome can dismiss a camera prompt opened from a side panel. This one-time helper requests camera access from a regular MindVault extension page. It immediately stops the camera stream after permission is granted; it does not record or upload video.</p>
+    <button id="grant" type="button">Request camera permission</button>
+    <button id="settings" class="secondary" type="button">Open Chrome camera settings</button>
+    <p id="status" role="status" aria-live="polite">Camera is off. Press the button to request access.</p>
+    <button id="return" class="return" type="button" hidden>Return to the page layer</button>
+    <p class="footnote">After allowing access, close this helper tab, reconnect your website in the side panel, then press Start camera pointer.</p>
+  </main>
+  <script src="camera-permission.js"></script>
+</body>
+</html>

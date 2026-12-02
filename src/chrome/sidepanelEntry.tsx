@@ -7,6 +7,7 @@ interface Tab { id?: number; }
 interface ChromeApi {
   tabs: {
     query(options: { active: true; lastFocusedWindow: true }): Promise<Tab[]>;
+    create(options: { url: string; active?: boolean }): Promise<Tab>;
     sendMessage(tabId: number, message: Record<string, unknown>): Promise<unknown>;
     onActivated: { addListener(listener: (info: { tabId: number }) => void): void; removeListener(listener: (info: { tabId: number }) => void): void };
   };
@@ -14,6 +15,7 @@ interface ChromeApi {
     executeScript(options: { target: { tabId: number }; files: string[] }): Promise<unknown>;
     insertCSS(options: { target: { tabId: number }; files: string[] }): Promise<unknown>;
   };
+  runtime: { getURL(path: string): string };
 }
 const chromeApi = (globalThis as typeof globalThis & { chrome?: ChromeApi }).chrome;
 
@@ -25,6 +27,7 @@ const SidePanel: React.FC = () => {
   const [connected, setConnected] = useState(false);
   const [active, setActive] = useState(false);
   const [status, setStatus] = useState('Connect this tab, then start the camera. Video is processed locally.');
+  const [openingCameraHelper, setOpeningCameraHelper] = useState(false);
   const autoConnectAttempted = useRef(false);
 
   const send = useCallback((message: Record<string, unknown>) => {
@@ -90,6 +93,17 @@ const SidePanel: React.FC = () => {
     send({ type: 'MV_SCROLL', normalizedDelta });
   }, [send]);
   const selectAtPointer = useCallback(() => send({ type: 'MV_SELECT' }), [send]);
+  const cameraPromptDismissed = /camera access was denied|permission prompt was dismissed/i.test(status);
+  const openCameraPermissionHelper = async () => {
+    if (!chromeApi || openingCameraHelper) return;
+    setOpeningCameraHelper(true);
+    try {
+      await chromeApi.tabs.create({ url: chromeApi.runtime.getURL('camera-permission.html'), active: true });
+      setStatus('A one-time camera permission helper opened. Choose Allow there, then close it and reconnect this page.');
+    } catch {
+      setStatus('Could not open the camera permission helper. Check Chrome camera settings and extension permissions.');
+    } finally { setOpeningCameraHelper(false); }
+  };
 
   return <main className="min-h-screen space-y-4 bg-midnight-950 p-4 text-slate-100">
     <header><p className="text-[10px] font-semibold tracking-[.2em] text-cyan-200">MINDVAULT · CHROME ACCESS</p><h1 className="mt-1 text-xl font-bold">Hands-free page layer</h1><p className="mt-2 text-xs leading-5 text-slate-400">This side panel stays open beside your current page. The pointer, pinch selection, and two-finger scrolling are applied directly to that page. Chrome’s own UI and other desktop apps are outside extension access.</p></header>
@@ -102,6 +116,7 @@ const SidePanel: React.FC = () => {
       <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={selectionEnabled} onChange={event => setSelectionEnabled(event.target.checked)}/>Enable pinch / dwell selection</label>
       <button type="button" disabled={!connected || active} onClick={() => controller.current?.start()} className="w-full rounded-lg bg-vault-electric px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">{active ? 'Camera pointer running' : 'Start camera pointer'}</button>
       {active && <button type="button" onClick={() => controller.current?.stop()} className="w-full rounded-lg border border-rose-300/40 px-3 py-2 text-sm text-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-200">Stop camera and pointer</button>}
+      {cameraPromptDismissed && <button type="button" onClick={() => void openCameraPermissionHelper()} disabled={openingCameraHelper} className="w-full rounded-lg border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm font-semibold text-amber-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200">{openingCameraHelper ? 'Opening permission helper…' : 'Grant camera permission once'}</button>}
       <p role="status" aria-live="polite" className="min-h-9 text-xs text-slate-400">{status}</p>
     </section>
     <p className="rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-[11px] leading-5 text-amber-100">Camera permission is requested only when you start. Frames stay in the side panel and are processed on-device; only cursor, scroll, and selection actions are sent to the connected page. Switching tabs disconnects the old page; choose Connect active tab to attach the new one. Some protected browser pages cannot be injected.</p>
