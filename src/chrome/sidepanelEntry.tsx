@@ -26,6 +26,8 @@ const SidePanel: React.FC = () => {
   const [selectionEnabled, setSelectionEnabled] = useState(true);
   const [connected, setConnected] = useState(false);
   const [active, setActive] = useState(false);
+  const [focusCoachEnabled, setFocusCoachEnabled] = useState(false);
+  const [focusCoachAlert, setFocusCoachAlert] = useState('');
   const [status, setStatus] = useState('Connect this tab, then start the camera. Video is processed locally.');
   const [openingCameraHelper, setOpeningCameraHelper] = useState(false);
   const autoConnectAttempted = useRef(false);
@@ -76,11 +78,12 @@ const SidePanel: React.FC = () => {
         targetTab.current = null;
         setConnected(false);
         setStatus('Tab changed. Connect the active tab to move the pointer there.');
+        if (focusCoachEnabled && active) setFocusCoachAlert('You switched tabs. Take a moment, then return when you’re ready.');
       }
     };
     chromeApi.tabs.onActivated.addListener(changed);
     return () => chromeApi.tabs.onActivated.removeListener(changed);
-  }, []);
+  }, [active, focusCoachEnabled]);
 
   useEffect(() => {
     if (connected) send({ type: 'MV_CONFIGURE', mode, selectionEnabled });
@@ -141,6 +144,15 @@ const SidePanel: React.FC = () => {
       {cameraPromptDismissed && <button type="button" onClick={() => void openCameraPermissionHelper()} disabled={openingCameraHelper} className="w-full rounded-lg border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm font-semibold text-amber-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200">{openingCameraHelper ? 'Opening permission helper…' : 'Grant camera permission once'}</button>}
       <p role="status" aria-live="polite" className="min-h-9 text-xs text-slate-400">{status}</p>
     </section>
+    <section className="space-y-2 rounded-xl border border-midnight-700 bg-midnight-900 p-3" aria-labelledby="focus-coach-title">
+      <h2 id="focus-coach-title" className="text-sm font-semibold text-slate-100">Focus Coach · local only</h2>
+      <label className="flex items-start gap-2 text-xs text-slate-300">
+        <input type="checkbox" checked={focusCoachEnabled} disabled={active} onChange={event => { setFocusCoachEnabled(event.target.checked); setFocusCoachAlert(''); }}/>
+        <span>Remind me after prolonged eye closure or a tab switch</span>
+      </label>
+      <p className="text-[11px] leading-4 text-slate-500">Uses local face landmarks for sustained eye closure and the browser’s tab-change event. Camera frames stay on this device. It cannot determine intent, detect use of a separate phone, or call anyone. Choose this before starting the camera.</p>
+      {focusCoachAlert && <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-300/30 bg-amber-300/10 p-2" role="status" aria-live="polite"><p className="text-xs leading-5 text-amber-100">{focusCoachAlert}</p><button type="button" onClick={() => setFocusCoachAlert('')} aria-label="Dismiss focus reminder" className="rounded px-1 text-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200">×</button></div>}
+    </section>
     {mode === 'hand' && <section className="space-y-2 rounded-xl border border-midnight-700 bg-midnight-900 p-3" aria-labelledby="gesture-effects-title">
       <h2 id="gesture-effects-title" className="text-sm font-semibold text-slate-100">Gesture effects · hand mode</h2>
       <ul className="space-y-1 text-xs leading-5 text-slate-400">
@@ -166,6 +178,10 @@ const SidePanel: React.FC = () => {
       onKamehamehaTrigger={() => { void triggerEffect('kamehameha'); }}
       onBajrangGunTrigger={() => { void triggerEffect('bajrang-gun'); }}
       onOpenGeminiTrigger={() => { void openGemini(); }}
+      focusCoachEnabled={focusCoachEnabled}
+      onFocusAlert={reason => setFocusCoachAlert(reason === 'eyes-closed'
+        ? 'Your eyes appear to have been closed for a while. Take a short break, then resume when ready.'
+        : 'The local eye check could not start. Check your connection and model access; the pointer can still run.')}
       captureFaceForDomain={false}/>
   </main>;
 };

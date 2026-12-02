@@ -4,6 +4,7 @@ import { adjustGestureZoom, calculateHandScrollDelta, isPinchGesture, mapHandPos
 import { isAndroidNative } from '../../platform/nativeAI';
 import { HandsFreeOverlay } from '../../platform/handsFreeOverlay';
 import { faceSignature, faceSignaturesMatch } from '../../accessibility/faceGate';
+import { areBothEyesClosed } from '../../accessibility/eyeFocus';
 
 export interface HandsFreeControllerHandle {
   start: () => void;
@@ -38,6 +39,8 @@ interface Props {
   onKamehamehaTrigger?: () => void;
   onBajrangGunTrigger?: () => void;
   onOpenGeminiTrigger?: () => void;
+  focusCoachEnabled?: boolean;
+  onFocusAlert?: (reason: 'eyes-closed' | 'unavailable') => void;
   /** Skip face-image capture when the target surface cannot safely keep frames private. */
   captureFaceForDomain?: boolean;
   faceGateEnabled?: boolean;
@@ -65,11 +68,12 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, onOpenGeminiTrigger, captureFaceForDomain = true, faceGateEnabled = false, faceTemplate = null }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, onOpenGeminiTrigger, focusCoachEnabled = false, onFocusAlert, captureFaceForDomain = true, faceGateEnabled = false, faceTemplate = null }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
   const domainFaceDetectorRef = useRef<FaceLandmarker | null>(null);
+  const focusFaceDetectorRef = useRef<FaceLandmarker | null>(null);
   const handDetectorRef = useRef<HandLandmarker | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const frameRef = useRef<number | null>(null);
@@ -81,6 +85,9 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const filterXRef = useRef(new OneEuroFilter());
   const filterYRef = useRef(new OneEuroFilter());
   const lastFrameRef = useRef(0);
+  const lastFocusFrameRef = useRef(0);
+  const eyesClosedSinceRef = useRef<number | null>(null);
+  const lastEyeAlertRef = useRef(0);
   const dwellTargetRef = useRef<Element | null>(null);
   const dwellStartedRef = useRef(0);
   const dwellFiredRef = useRef<Element | null>(null);
@@ -121,6 +128,16 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     if (lastStatusRef.current === status) return;
     lastStatusRef.current = status;
     onStatus(status);
+  };
+
+  const reportEyeState = (landmarks: readonly { x: number; y: number }[] | undefined, now: number) => {
+    if (!focusCoachEnabled || !landmarks) { eyesClosedSinceRef.current = null; return; }
+    if (!areBothEyesClosed(landmarks)) { eyesClosedSinceRef.current = null; return; }
+    eyesClosedSinceRef.current ??= now;
+    if (now - eyesClosedSinceRef.current >= 1500 && (lastEyeAlertRef.current === 0 || now - lastEyeAlertRef.current >= 30000)) {
+      lastEyeAlertRef.current = now;
+      onFocusAlert?.('eyes-closed');
+    }
   };
 
   const triggerDomainExpansion = () => {
@@ -190,6 +207,8 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     frameRef.current = null;
     detectorRef.current?.close();
     detectorRef.current = null;
+    focusFaceDetectorRef.current?.close();
+    focusFaceDetectorRef.current = null;
     domainFaceDetectorRef.current?.close();
     domainFaceDetectorRef.current = null;
     handDetectorRef.current?.close();
@@ -209,6 +228,8 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     zoomModeRef.current = false;
     filterXRef.current.reset();
     filterYRef.current.reset();
+    eyesClosedSinceRef.current = null;
+    lastFocusFrameRef.current = 0;
     if (cursorRef.current) cursorRef.current.style.display = 'none';
     if (isAndroidNative()) {
       HandsFreeOverlay.showCursor({ visible: false }).catch(() => {});
@@ -293,6 +314,24 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
         }
         if (stoppedRef.current) { detector.close(); startingRef.current = false; return; }
         handDetectorRef.current = detector;
+        if (focusCoachEnabled) {
+          try {
+            startupStage = 'loading the local eye-focus model';
+            setStatus('Loading the optional on-device eye-closure check…');
+            const faceResponse = await fetch(FACE_MODEL_URL, { mode: 'cors', credentials: 'omit' });
+            if (!faceResponse.ok) throw new Error(`Face model returned HTTP ${faceResponse.status}.`);
+            const faceBytes = new Uint8Array(await faceResponse.arrayBuffer());
+            const focusDetector = await visionRuntime.FaceLandmarker.createFromOptions(vision, {
+              baseOptions: { modelAssetBuffer: faceBytes, delegate: 'CPU' },
+              runningMode: 'VIDEO', numFaces: 1,
+            });
+            if (stoppedRef.current) { focusDetector.close(); startingRef.current = false; return; }
+            focusFaceDetectorRef.current = focusDetector;
+          } catch (error) {
+            console.warn('Local eye-focus monitor unavailable.', error);
+            onFocusAlert?.('unavailable');
+          }
+        }
         if (cursorRef.current) cursorRef.current.style.display = 'block';
         pinchActiveRef.current = false;
         scrollActiveRef.current = false;
@@ -310,6 +349,11 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
           lastFrameRef.current = now;
           try {
             const result = handDetectorRef.current.detectForVideo(videoRef.current, now);
+            if (focusFaceDetectorRef.current && now - lastFocusFrameRef.current >= 250) {
+              lastFocusFrameRef.current = now;
+              const faceResult = focusFaceDetectorRef.current.detectForVideo(videoRef.current, now);
+              reportEyeState(faceResult.faceLandmarks[0], now);
+            }
             const landmarks = result.landmarks[0];
             const secondHand = result.landmarks[1];
             const fingerExtended = (hand: typeof landmarks, tip: number, pip: number, mcp: number) => {
@@ -634,6 +678,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
         lastFrameRef.current = now;
         try {
           const result = detectorRef.current.detectForVideo(videoRef.current, now);
+          reportEyeState(result.faceLandmarks[0], now);
           const nose = result.faceLandmarks[0]?.[1];
           if (!nose) {
             setStatus('No face detected. Adjust lighting or camera position.');
