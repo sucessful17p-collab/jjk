@@ -57,7 +57,7 @@
       effectTimer = setTimeout(clearEffect, 3400);
     } else {
       root.className = 'mv-bajrang';
-      root.innerHTML = `<div class="mv-bajrang__storm"></div><div class="mv-bajrang__shock"><i></i><i></i><i></i></div><div class="mv-bajrang__fist" aria-hidden="true">👊</div><p class="mv-bajrang__title">GOMU GOMU NO</p><p class="mv-bajrang__caption">BAJRANG GUN</p>`;
+      root.innerHTML = `<div class="mv-bajrang__storm"></div><div class="mv-bajrang__shock"><i></i><i></i><i></i></div><svg class="mv-bajrang__fist" viewBox="0 0 400 320" aria-hidden="true"><defs><linearGradient id="mv-fist-fill" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fffbe1"/><stop offset=".38" stop-color="#ffd56a"/><stop offset=".76" stop-color="#ff9b2f"/><stop offset="1" stop-color="#c94125"/></linearGradient><radialGradient id="mv-fist-glow"><stop stop-color="#fff9d9" stop-opacity=".9"/><stop offset="1" stop-color="#ff8a27" stop-opacity="0"/></radialGradient></defs><ellipse cx="218" cy="178" rx="190" ry="146" fill="url(#mv-fist-glow)"/><g stroke="#6a2419" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"><path fill="#f5a03b" d="M22 193 133 170l48 77-120 41-42-39z"/><path fill="url(#mv-fist-fill)" d="M69 211 155 185l18-56q5-17 21-15l13 2 4-48q2-20 21-19 20 1 19 21l-2 50 16-54q6-18 25-12 19 7 11 26l-17 52 27-39q11-15 27-5 16 11 5 28l-24 39 24-21q15-12 28 1 13 15-1 29l-46 48q-23 23-57 29l-81 14-86 34z"/><path fill="none" stroke="#fff3c1" stroke-width="6" d="m204 119 40 6m-35 16 49 8m-17-31 42 9m-22 16 39 7m-49 23 62 9"/><path fill="none" stroke="#a84a24" stroke-width="5" d="m107 220 48-15m-31 46 45-18"/></g></svg><p class="mv-bajrang__title">GOMU GOMU NO</p><p class="mv-bajrang__caption">BAJRANG GUN</p>`;
       effectTimer = setTimeout(clearEffect, 3900);
     }
     document.documentElement.append(root);
@@ -156,7 +156,8 @@
       const dot = ensureCursor();
       dot.style.left = `${point.x * innerWidth}px`;
       dot.style.top = `${point.y * innerHeight}px`;
-      dot.style.display = 'block';
+      // Keep camera tracking alive during an effect, but don't draw the cursor over it.
+      dot.style.display = effectRoot ? 'none' : 'block';
       if (!dwellFrame && mode === 'face' && selectionEnabled) dwellFrame = requestAnimationFrame(runDwell);
       else if (mode !== 'face' || !selectionEnabled) clearDwell();
       return false;

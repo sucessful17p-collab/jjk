@@ -97,15 +97,14 @@ const SidePanel: React.FC = () => {
     send({ type: 'MV_SCROLL', normalizedDelta });
   }, [send]);
   const selectAtPointer = useCallback(() => send({ type: 'MV_SELECT' }), [send]);
-  const triggerEffect = useCallback(async (effect: 'firewall' | 'infinity' | 'kamehameha' | 'bajrang-gun', fromGesture = false) => {
+  const triggerEffect = useCallback(async (effect: 'firewall' | 'infinity' | 'kamehameha' | 'bajrang-gun') => {
     const delivered = await send({ type: 'MV_EFFECT', effect });
     if (!delivered) {
       setStatus('Could not display the effect. Reconnect this regular website tab, then try again.');
       return;
     }
-    if (active || fromGesture) controller.current?.stop();
-    setStatus(`${effect === 'bajrang-gun' ? 'Gum-Gum Bajrang Gun' : effect === 'kamehameha' ? 'Kamehameha' : effect === 'infinity' ? 'Infinity Domain' : 'Firewall Jutsu'} is covering the connected webpage.`);
-  }, [active, send]);
+    setStatus(`${effect === 'bajrang-gun' ? 'Gum-Gum Bajrang Gun' : effect === 'kamehameha' ? 'Kamehameha' : effect === 'infinity' ? 'Infinity Domain' : 'Firewall Jutsu'} is playing over the page. Camera tracking remains on.`);
+  }, [send]);
   const cameraPromptDismissed = /camera access was denied|permission prompt was dismissed/i.test(status);
   const openCameraPermissionHelper = async () => {
     if (!chromeApi || openingCameraHelper) return;
@@ -150,10 +149,10 @@ const SidePanel: React.FC = () => {
     </section>}
     <p className="rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-[11px] leading-5 text-amber-100">Camera permission is requested only when you start. Frames stay in the side panel and are processed on-device; only cursor, scroll, and selection actions are sent to the connected page. Switching tabs disconnects the old page; choose Connect active tab to attach the new one. Some protected browser pages cannot be injected.</p>
     <HandsFreeController ref={controller} active={active} dwellEnabled={selectionEnabled} mode={mode} scrollEnabled scrollSensitivity={2.5} zoomEnabled={false} zoomScale={100} onZoomChange={() => {}} onStatus={setStatus} onActiveChange={setActive} onExternalPointerMove={movePointer} onExternalScroll={scrollPage} onExternalSelect={selectAtPointer}
-      onFirewallJutsuTrigger={() => { void triggerEffect('firewall', true); }}
-      onDomainExpansionTrigger={() => { void triggerEffect('infinity', true); }}
-      onKamehamehaTrigger={() => { void triggerEffect('kamehameha', true); }}
-      onBajrangGunTrigger={() => { void triggerEffect('bajrang-gun', true); }}
+      onFirewallJutsuTrigger={() => { void triggerEffect('firewall'); }}
+      onDomainExpansionTrigger={() => { void triggerEffect('infinity'); }}
+      onKamehamehaTrigger={() => { void triggerEffect('kamehameha'); }}
+      onBajrangGunTrigger={() => { void triggerEffect('bajrang-gun'); }}
       captureFaceForDomain={false}/>
   </main>;
 };
