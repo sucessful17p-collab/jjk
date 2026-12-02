@@ -119,8 +119,23 @@ const SidePanel: React.FC = () => {
       {cameraPromptDismissed && <button type="button" onClick={() => void openCameraPermissionHelper()} disabled={openingCameraHelper} className="w-full rounded-lg border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm font-semibold text-amber-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200">{openingCameraHelper ? 'Opening permission helper…' : 'Grant camera permission once'}</button>}
       <p role="status" aria-live="polite" className="min-h-9 text-xs text-slate-400">{status}</p>
     </section>
+    {mode === 'hand' && <section className="space-y-2 rounded-xl border border-midnight-700 bg-midnight-900 p-3" aria-labelledby="gesture-effects-title">
+      <h2 id="gesture-effects-title" className="text-sm font-semibold text-slate-100">Gesture effects · hand mode</h2>
+      <ul className="space-y-1 text-xs leading-5 text-slate-400">
+        <li><strong className="text-orange-200">Firewall Jutsu:</strong> hold a thumbs-up for 1.2 seconds; enter 1234 to close the visual.</li>
+        <li><strong className="text-cyan-200">Infinity:</strong> hold crossed index and middle fingers, or trace a full circle with one raised index finger.</li>
+        <li><strong className="text-violet-200">Kamehameha:</strong> hold both hands close, then thrust them apart.</li>
+        <li><strong className="text-amber-200">Gum-Gum Bajrang Gun:</strong> keep a closed fist and trace a full circle.</li>
+      </ul>
+      <p className="text-[11px] leading-4 text-slate-500">Effects appear over the connected webpage. Camera frames stay in this extension panel and are not sent into the page.</p>
+    </section>}
     <p className="rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-[11px] leading-5 text-amber-100">Camera permission is requested only when you start. Frames stay in the side panel and are processed on-device; only cursor, scroll, and selection actions are sent to the connected page. Switching tabs disconnects the old page; choose Connect active tab to attach the new one. Some protected browser pages cannot be injected.</p>
-    <HandsFreeController ref={controller} active={active} dwellEnabled={selectionEnabled} mode={mode} scrollEnabled scrollSensitivity={2.5} zoomEnabled={false} zoomScale={100} onZoomChange={() => {}} onStatus={setStatus} onActiveChange={setActive} onExternalPointerMove={movePointer} onExternalScroll={scrollPage} onExternalSelect={selectAtPointer}/>
+    <HandsFreeController ref={controller} active={active} dwellEnabled={selectionEnabled} mode={mode} scrollEnabled scrollSensitivity={2.5} zoomEnabled={false} zoomScale={100} onZoomChange={() => {}} onStatus={setStatus} onActiveChange={setActive} onExternalPointerMove={movePointer} onExternalScroll={scrollPage} onExternalSelect={selectAtPointer}
+      onFirewallJutsuTrigger={() => { send({ type: 'MV_EFFECT', effect: 'firewall' }); controller.current?.stop(); setStatus('Firewall Jutsu visual activated on the connected page. Enter 1234 to dismiss it.'); }}
+      onDomainExpansionTrigger={() => { send({ type: 'MV_EFFECT', effect: 'infinity' }); controller.current?.stop(); setStatus('Infinity effect activated on the connected page.'); }}
+      onKamehamehaTrigger={() => { send({ type: 'MV_EFFECT', effect: 'kamehameha' }); controller.current?.stop(); setStatus('Kamehameha effect activated on the connected page.'); }}
+      onBajrangGunTrigger={() => { send({ type: 'MV_EFFECT', effect: 'bajrang-gun' }); controller.current?.stop(); setStatus('Gum-Gum Bajrang Gun effect activated on the connected page.'); }}
+      captureFaceForDomain={false}/>
   </main>;
 };
 

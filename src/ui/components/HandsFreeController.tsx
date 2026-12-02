@@ -37,6 +37,8 @@ interface Props {
   onDomainExpansionTrigger?: (capture: FaceEffectCapture | null) => void;
   onKamehamehaTrigger?: () => void;
   onBajrangGunTrigger?: () => void;
+  /** Skip face-image capture when the target surface cannot safely keep frames private. */
+  captureFaceForDomain?: boolean;
   faceGateEnabled?: boolean;
   faceTemplate?: number[] | null;
 }
@@ -62,7 +64,7 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, faceGateEnabled = false, faceTemplate = null }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, captureFaceForDomain = true, faceGateEnabled = false, faceTemplate = null }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
@@ -119,6 +121,11 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const triggerDomainExpansion = () => {
     if (domainTriggerInProgressRef.current || !onDomainExpansionTrigger) return;
     domainTriggerInProgressRef.current = true;
+    if (!captureFaceForDomain) {
+      onDomainExpansionTrigger(null);
+      domainTriggerInProgressRef.current = false;
+      return;
+    }
     setStatus('Gesture recognized. Preparing the face effect locally…');
     void (async () => {
       let capture: FaceEffectCapture | null = null;
@@ -303,7 +310,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             if (onBajrangGunTrigger && landmarks) {
               const wrist = landmarks[0];
               const movingWrist = !!previousGestureWristRef.current
-                && Math.hypot(wrist.x - previousGestureWristRef.current.x, wrist.y - previousGestureWristRef.current.y) > 0.008;
+                && Math.hypot(wrist.x - previousGestureWristRef.current.x, wrist.y - previousGestureWristRef.current.y) > 0.018;
               previousGestureWristRef.current = { x: wrist.x, y: wrist.y };
               const thumbRaised = landmarks[4].y < landmarks[2].y - 0.045;
               const thumbExtendedFromPalm = Math.hypot(landmarks[4].x - landmarks[9].x, landmarks[4].y - landmarks[9].y)
