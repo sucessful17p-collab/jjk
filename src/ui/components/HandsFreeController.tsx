@@ -40,7 +40,7 @@ interface Props {
   onBajrangGunTrigger?: () => void;
   onOpenGeminiTrigger?: () => void;
   focusCoachEnabled?: boolean;
-  onFocusAlert?: (reason: 'eyes-closed' | 'unavailable') => void;
+  onFocusAlert?: (reason: 'eyes-closed' | 'unavailable' | 'resumed') => void;
   /** Skip face-image capture when the target surface cannot safely keep frames private. */
   captureFaceForDomain?: boolean;
   faceGateEnabled?: boolean;
@@ -87,6 +87,8 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const lastFrameRef = useRef(0);
   const lastFocusFrameRef = useRef(0);
   const eyesClosedSinceRef = useRef<number | null>(null);
+  const eyesOpenSinceRef = useRef<number | null>(null);
+  const focusPausedRef = useRef(false);
   const lastEyeAlertRef = useRef(0);
   const dwellTargetRef = useRef<Element | null>(null);
   const dwellStartedRef = useRef(0);
@@ -130,14 +132,40 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     onStatus(status);
   };
 
-  const reportEyeState = (landmarks: readonly { x: number; y: number }[] | undefined, now: number) => {
-    if (!focusCoachEnabled || !landmarks) { eyesClosedSinceRef.current = null; return; }
-    if (!areBothEyesClosed(landmarks)) { eyesClosedSinceRef.current = null; return; }
+  const reportEyeState = (landmarks: readonly { x: number; y: number }[] | undefined, now: number): boolean => {
+    if (!focusCoachEnabled) {
+      eyesClosedSinceRef.current = null;
+      eyesOpenSinceRef.current = null;
+      focusPausedRef.current = false;
+      return false;
+    }
+    if (!landmarks) return focusPausedRef.current;
+    if (!areBothEyesClosed(landmarks)) {
+      eyesClosedSinceRef.current = null;
+      eyesOpenSinceRef.current ??= now;
+      if (focusPausedRef.current && now - eyesOpenSinceRef.current >= 300) {
+        focusPausedRef.current = false;
+        eyesOpenSinceRef.current = null;
+        setStatus('Eyes open. Hand pointer resumed.');
+        onFocusAlert?.('resumed');
+      }
+      return focusPausedRef.current;
+    }
+    eyesOpenSinceRef.current = null;
     eyesClosedSinceRef.current ??= now;
+    if (!focusPausedRef.current && now - eyesClosedSinceRef.current >= 700) {
+      focusPausedRef.current = true;
+      onExternalPointerMove?.(null);
+      if (cursorRef.current) cursorRef.current.style.display = 'none';
+      pinchActiveRef.current = false;
+      scrollActiveRef.current = false;
+      setStatus('Focus Mode paused hand controls until both eyes reopen.');
+    }
     if (now - eyesClosedSinceRef.current >= 1500 && (lastEyeAlertRef.current === 0 || now - lastEyeAlertRef.current >= 30000)) {
       lastEyeAlertRef.current = now;
       onFocusAlert?.('eyes-closed');
     }
+    return focusPausedRef.current;
   };
 
   const triggerDomainExpansion = () => {
@@ -229,6 +257,8 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     filterXRef.current.reset();
     filterYRef.current.reset();
     eyesClosedSinceRef.current = null;
+    eyesOpenSinceRef.current = null;
+    focusPausedRef.current = false;
     lastFocusFrameRef.current = 0;
     if (cursorRef.current) cursorRef.current.style.display = 'none';
     if (isAndroidNative()) {
@@ -353,6 +383,12 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               lastFocusFrameRef.current = now;
               const faceResult = focusFaceDetectorRef.current.detectForVideo(videoRef.current, now);
               reportEyeState(faceResult.faceLandmarks[0], now);
+            }
+            if (focusCoachEnabled && focusPausedRef.current) {
+              onExternalPointerMove?.(null);
+              if (cursorRef.current) cursorRef.current.style.display = 'none';
+              setStatus('Focus Mode paused hand controls until both eyes reopen.');
+              return;
             }
             const landmarks = result.landmarks[0];
             const secondHand = result.landmarks[1];

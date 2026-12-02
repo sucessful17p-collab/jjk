@@ -134,8 +134,8 @@ const SidePanel: React.FC = () => {
     <section className="space-y-3 rounded-xl border border-midnight-700 bg-midnight-900 p-3">
       <button type="button" onClick={() => void connectActiveTab()} className="w-full rounded-lg border border-cyan-300/40 bg-cyan-300/10 px-3 py-2 text-sm font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">{connected ? 'Reconnect active tab' : 'Connect to active tab'}</button>
       <fieldset className="grid grid-cols-2 gap-2" aria-label="Pointer tracking mode">
-        <label className="rounded-lg border border-midnight-700 p-2 text-xs"><input type="radio" name="mode" checked={mode === 'hand'} onChange={() => setMode('hand')}/> <span className="ml-1">Hand pointer</span></label>
-        <label className="rounded-lg border border-midnight-700 p-2 text-xs"><input type="radio" name="mode" checked={mode === 'face'} onChange={() => setMode('face')}/> <span className="ml-1">Face pointer</span></label>
+        <label className="rounded-lg border border-midnight-700 p-2 text-xs"><input type="radio" name="mode" checked={mode === 'hand'} disabled={active} onChange={() => setMode('hand')}/> <span className="ml-1">Hand pointer</span></label>
+        <label className="rounded-lg border border-midnight-700 p-2 text-xs"><input type="radio" name="mode" checked={mode === 'face'} disabled={active} onChange={() => setMode('face')}/> <span className="ml-1">Face pointer</span></label>
       </fieldset>
       <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={selectionEnabled} onChange={event => setSelectionEnabled(event.target.checked)}/>Enable pinch / dwell selection</label>
       <button type="button" disabled={!connected || active} onClick={() => controller.current?.start()} className="w-full rounded-lg bg-vault-electric px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">{active ? 'Camera pointer running' : 'Start camera pointer'}</button>
@@ -144,15 +144,15 @@ const SidePanel: React.FC = () => {
       {cameraPromptDismissed && <button type="button" onClick={() => void openCameraPermissionHelper()} disabled={openingCameraHelper} className="w-full rounded-lg border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm font-semibold text-amber-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200">{openingCameraHelper ? 'Opening permission helper…' : 'Grant camera permission once'}</button>}
       <p role="status" aria-live="polite" className="min-h-9 text-xs text-slate-400">{status}</p>
     </section>
-    <section className="space-y-2 rounded-xl border border-midnight-700 bg-midnight-900 p-3" aria-labelledby="focus-coach-title">
+    {mode === 'hand' && <section className="space-y-2 rounded-xl border border-midnight-700 bg-midnight-900 p-3" aria-labelledby="focus-coach-title">
       <h2 id="focus-coach-title" className="text-sm font-semibold text-slate-100">Focus Coach · local only</h2>
       <label className="flex items-start gap-2 text-xs text-slate-300">
         <input type="checkbox" checked={focusCoachEnabled} disabled={active} onChange={event => { setFocusCoachEnabled(event.target.checked); setFocusCoachAlert(''); }}/>
-        <span>Remind me after prolonged eye closure or a tab switch</span>
+        <span>I consent to Focus Mode with hand pointing</span>
       </label>
-      <p className="text-[11px] leading-4 text-slate-500">Uses local face landmarks for sustained eye closure and the browser’s tab-change event. Camera frames stay on this device. It cannot determine intent, detect use of a separate phone, or call anyone. Choose this before starting the camera.</p>
+      <p className="text-[11px] leading-4 text-slate-500">When enabled, local face landmarks pause hand-pointer actions after both eyes stay closed for about 0.7 seconds; pointing resumes after they reopen. A reminder appears after 1.5 seconds and when you switch tabs. Frames stay on this device. It cannot determine intent or detect a separate phone.</p>
       {focusCoachAlert && <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-300/30 bg-amber-300/10 p-2" role="status" aria-live="polite"><p className="text-xs leading-5 text-amber-100">{focusCoachAlert}</p><button type="button" onClick={() => setFocusCoachAlert('')} aria-label="Dismiss focus reminder" className="rounded px-1 text-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200">×</button></div>}
-    </section>
+    </section>}
     {mode === 'hand' && <section className="space-y-2 rounded-xl border border-midnight-700 bg-midnight-900 p-3" aria-labelledby="gesture-effects-title">
       <h2 id="gesture-effects-title" className="text-sm font-semibold text-slate-100">Gesture effects · hand mode</h2>
       <ul className="space-y-1 text-xs leading-5 text-slate-400">
@@ -178,10 +178,12 @@ const SidePanel: React.FC = () => {
       onKamehamehaTrigger={() => { void triggerEffect('kamehameha'); }}
       onBajrangGunTrigger={() => { void triggerEffect('bajrang-gun'); }}
       onOpenGeminiTrigger={() => { void openGemini(); }}
-      focusCoachEnabled={focusCoachEnabled}
+      focusCoachEnabled={mode === 'hand' && focusCoachEnabled}
       onFocusAlert={reason => setFocusCoachAlert(reason === 'eyes-closed'
-        ? 'Your eyes appear to have been closed for a while. Take a short break, then resume when ready.'
-        : 'The local eye check could not start. Check your connection and model access; the pointer can still run.')}
+        ? 'Your eyes appear closed. Hand pointing is paused. Take a break, then reopen your eyes to resume.'
+        : reason === 'resumed'
+          ? 'Eyes reopened. Hand pointing has resumed.'
+          : 'The local eye check could not start. Check your connection and model access; the pointer can still run.')}
       captureFaceForDomain={false}/>
   </main>;
 };
