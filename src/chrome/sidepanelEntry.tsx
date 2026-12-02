@@ -27,10 +27,45 @@ const SidePanel: React.FC = () => {
   const [connected, setConnected] = useState(false);
   const [active, setActive] = useState(false);
   const [focusCoachEnabled, setFocusCoachEnabled] = useState(false);
+  const [spokenReminderEnabled, setSpokenReminderEnabled] = useState(false);
   const [focusCoachAlert, setFocusCoachAlert] = useState('');
   const [status, setStatus] = useState('Connect this tab, then start the camera. Video is processed locally.');
   const [openingCameraHelper, setOpeningCameraHelper] = useState(false);
   const autoConnectAttempted = useRef(false);
+
+  const speakFocusReminder = useCallback(() => {
+    if (!spokenReminderEnabled) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+      setFocusCoachAlert('Speech is unavailable in this browser. Your visual focus reminder is still active.');
+      return;
+    }
+    try {
+      const reminder = new SpeechSynthesisUtterance('Wake up, fool!');
+      reminder.volume = 1;
+      reminder.rate = 1;
+      reminder.pitch = 1;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(reminder);
+    } catch {
+      setFocusCoachAlert('The spoken reminder could not start. Check your device volume; the visual reminder is still active.');
+    }
+  }, [spokenReminderEnabled]);
+
+  const notifyTabChange = useCallback(() => {
+    setFocusCoachAlert('You switched tabs. Take a moment, then return when you’re ready.');
+    speakFocusReminder();
+  }, [speakFocusReminder]);
+
+  const handleFocusAlert = useCallback((reason: 'eyes-closed' | 'unavailable' | 'resumed') => {
+    if (reason === 'eyes-closed') {
+      setFocusCoachAlert('Your eyes appear closed. Hand pointing is paused. Take a break, then reopen your eyes to resume.');
+      speakFocusReminder();
+      return;
+    }
+    setFocusCoachAlert(reason === 'resumed'
+      ? 'Eyes reopened. Hand pointing has resumed.'
+      : 'The local eye check could not start. Check your connection and model access; the pointer can still run.');
+  }, [speakFocusReminder]);
 
   const send = useCallback(async (message: Record<string, unknown>): Promise<boolean> => {
     const tabId = targetTab.current;
@@ -78,12 +113,12 @@ const SidePanel: React.FC = () => {
         targetTab.current = null;
         setConnected(false);
         setStatus('Tab changed. Connect the active tab to move the pointer there.');
-        if (focusCoachEnabled && active) setFocusCoachAlert('You switched tabs. Take a moment, then return when you’re ready.');
+        if (focusCoachEnabled && active) notifyTabChange();
       }
     };
     chromeApi.tabs.onActivated.addListener(changed);
     return () => chromeApi.tabs.onActivated.removeListener(changed);
-  }, [active, focusCoachEnabled]);
+  }, [active, focusCoachEnabled, notifyTabChange]);
 
   useEffect(() => {
     if (connected) send({ type: 'MV_CONFIGURE', mode, selectionEnabled });
@@ -150,6 +185,11 @@ const SidePanel: React.FC = () => {
         <input type="checkbox" checked={focusCoachEnabled} disabled={active} onChange={event => { setFocusCoachEnabled(event.target.checked); setFocusCoachAlert(''); }}/>
         <span>I consent to Focus Mode with hand pointing</span>
       </label>
+      <label className="flex items-start gap-2 text-xs text-slate-300">
+        <input type="checkbox" checked={spokenReminderEnabled} disabled={active || !focusCoachEnabled} onChange={event => setSpokenReminderEnabled(event.target.checked)}/>
+        <span>Speak “Wake up, fool!” for focus alerts</span>
+      </label>
+      <p className="pl-5 text-[11px] leading-4 text-slate-500">Optional local browser speech at maximum requested volume. Your device and browser volume control actual loudness. Turn this on only if audible reminders are okay around you.</p>
       <p className="text-[11px] leading-4 text-slate-500">When enabled, local face landmarks pause hand-pointer actions after both eyes stay closed for about 0.7 seconds; pointing resumes after they reopen. A reminder appears after 1.5 seconds and when you switch tabs. Frames stay on this device. It cannot determine intent or detect a separate phone.</p>
       {focusCoachAlert && <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-300/30 bg-amber-300/10 p-2" role="status" aria-live="polite"><p className="text-xs leading-5 text-amber-100">{focusCoachAlert}</p><button type="button" onClick={() => setFocusCoachAlert('')} aria-label="Dismiss focus reminder" className="rounded px-1 text-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200">×</button></div>}
     </section>}
@@ -179,11 +219,7 @@ const SidePanel: React.FC = () => {
       onBajrangGunTrigger={() => { void triggerEffect('bajrang-gun'); }}
       onOpenGeminiTrigger={() => { void openGemini(); }}
       focusCoachEnabled={mode === 'hand' && focusCoachEnabled}
-      onFocusAlert={reason => setFocusCoachAlert(reason === 'eyes-closed'
-        ? 'Your eyes appear closed. Hand pointing is paused. Take a break, then reopen your eyes to resume.'
-        : reason === 'resumed'
-          ? 'Eyes reopened. Hand pointing has resumed.'
-          : 'The local eye check could not start. Check your connection and model access; the pointer can still run.')}
+      onFocusAlert={handleFocusAlert}
       captureFaceForDomain={false}/>
   </main>;
 };
