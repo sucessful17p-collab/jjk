@@ -21,7 +21,7 @@ interface ChromeApi {
     getURL(path: string): string;
     onMessage: { addListener(listener: (message: unknown, sender: { tab?: { id?: number } }) => void): void; removeListener(listener: (message: unknown, sender: { tab?: { id?: number } }) => void): void };
   };
-  storage: { local: { get(keys: string[]): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> } };
+  storage?: { local?: { get(keys: string[]): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> } };
 }
 const chromeApi = (globalThis as typeof globalThis & { chrome?: ChromeApi }).chrome;
 const PAGE_LAYER_PROTOCOL_VERSION = '2.4.0';
@@ -63,7 +63,12 @@ const SidePanel: React.FC = () => {
 
   useEffect(() => {
     if (!chromeApi) return;
-    void chromeApi.storage.local.get(['mindvault-handwriting-templates-v1']).then(saved => {
+    const localStorage = chromeApi.storage?.local;
+    if (!localStorage) {
+      setStatus('Letter samples need the latest extension permission. Reload MindVault from the extension-build folder to save them; pointer controls remain available.');
+      return;
+    }
+    void localStorage.get(['mindvault-handwriting-templates-v1']).then(saved => {
       const raw = saved['mindvault-handwriting-templates-v1'];
       if (!raw || typeof raw !== 'object') return;
       const valid: LearnedLetterTemplates = {};
@@ -103,7 +108,9 @@ const SidePanel: React.FC = () => {
       trainingLetterRef.current = null;
       setTrainedLetters(next);
       setStatus(`Saved a local handwriting sample for ${message.letter}. Draw a few more samples for better matching.`);
-      void chromeApi.storage.local.set({ 'mindvault-handwriting-templates-v1': next }).catch(() => setStatus('Sample was used for this session, but could not be saved to extension storage.'));
+      const localStorage = chromeApi.storage?.local;
+      if (localStorage) void localStorage.set({ 'mindvault-handwriting-templates-v1': next }).catch(() => setStatus('Sample was used for this session, but could not be saved to extension storage.'));
+      else setStatus(`Sample for ${message.letter} is active for this session, but this extension install cannot save it. Reload the latest extension to enable local saving.`);
     };
     chromeApi.runtime.onMessage.addListener(receiveLetterSample);
     return () => chromeApi.runtime.onMessage.removeListener(receiveLetterSample);
@@ -238,7 +245,8 @@ const SidePanel: React.FC = () => {
     trainedLettersRef.current = empty;
     setTrainedLetters(empty);
     trainingLetterRef.current = null;
-    await chromeApi?.storage.local.set({ 'mindvault-handwriting-templates-v1': empty }).catch(() => setStatus('Could not clear saved letter samples.'));
+    const localStorage = chromeApi?.storage?.local;
+    if (localStorage) await localStorage.set({ 'mindvault-handwriting-templates-v1': empty }).catch(() => setStatus('Could not clear saved letter samples.'));
     setStatus('Personal letter samples cleared from this extension profile.');
   }, []);
   const searchWordAtCircle = useCallback(async (point: { x: number; y: number }) => {
