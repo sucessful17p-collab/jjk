@@ -4,6 +4,8 @@ import { HandsFreeController, type HandsFreeControllerHandle } from '../ui/compo
 import '../ui/index.css';
 
 interface Tab { id?: number; }
+interface LetterPoint { x: number; y: number; }
+type LearnedLetterTemplates = Record<string, LetterPoint[][]>;
 interface ChromeApi {
   tabs: {
     query(options: { active: true; lastFocusedWindow: true }): Promise<Tab[]>;
@@ -15,10 +17,14 @@ interface ChromeApi {
     executeScript(options: { target: { tabId: number }; files: string[] }): Promise<unknown>;
     insertCSS(options: { target: { tabId: number }; files: string[] }): Promise<unknown>;
   };
-  runtime: { getURL(path: string): string };
+  runtime: {
+    getURL(path: string): string;
+    onMessage: { addListener(listener: (message: unknown, sender: { tab?: { id?: number } }) => void): void; removeListener(listener: (message: unknown, sender: { tab?: { id?: number } }) => void): void };
+  };
+  storage: { local: { get(keys: string[]): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> } };
 }
 const chromeApi = (globalThis as typeof globalThis & { chrome?: ChromeApi }).chrome;
-const PAGE_LAYER_PROTOCOL_VERSION = '2.1.0';
+const PAGE_LAYER_PROTOCOL_VERSION = '2.3.0';
 
 const SidePanel: React.FC = () => {
   const controller = useRef<HandsFreeControllerHandle>(null);
@@ -37,6 +43,8 @@ const SidePanel: React.FC = () => {
   const [drawWidth, setDrawWidth] = useState(4);
   const [smartInk, setSmartInk] = useState(false);
   const [letterRecognition, setLetterRecognition] = useState(false);
+  const [trainedLetters, setTrainedLetters] = useState<LearnedLetterTemplates>({});
+  const [calibrationLetter, setCalibrationLetter] = useState('A');
   const [pinchPressRatio, setPinchPressRatio] = useState(0.42);
   const [circleSearchEnabled, setCircleSearchEnabled] = useState(false);
   const [searchWord, setSearchWord] = useState('');
@@ -44,11 +52,61 @@ const SidePanel: React.FC = () => {
   const [openingCameraHelper, setOpeningCameraHelper] = useState(false);
   const autoConnectAttempted = useRef(false);
   const drawingPinchRef = useRef(false);
+  const trainingLetterRef = useRef<string | null>(null);
+  const trainedLettersRef = useRef<LearnedLetterTemplates>({});
   const beepAudioContext = useRef<AudioContext | null>(null);
 
   useEffect(() => () => {
     if (beepAudioContext.current) void beepAudioContext.current.close();
     beepAudioContext.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!chromeApi) return;
+    void chromeApi.storage.local.get(['mindvault-handwriting-templates-v1']).then(saved => {
+      const raw = saved['mindvault-handwriting-templates-v1'];
+      if (!raw || typeof raw !== 'object') return;
+      const valid: LearnedLetterTemplates = {};
+      for (const [letter, samples] of Object.entries(raw)) {
+        if (!/^[A-Z]$/.test(letter) || !Array.isArray(samples)) continue;
+        const accepted = samples.filter((sample): sample is LetterPoint[] => Array.isArray(sample)
+          && sample.length >= 16 && sample.length <= 64
+          && sample.every(point => !!point && typeof point === 'object'
+            && Number.isFinite((point as LetterPoint).x) && Number.isFinite((point as LetterPoint).y)
+            && (point as LetterPoint).x >= 0 && (point as LetterPoint).x <= 1
+            && (point as LetterPoint).y >= 0 && (point as LetterPoint).y <= 1)).slice(0, 3);
+        if (accepted.length) valid[letter] = accepted;
+      }
+      trainedLettersRef.current = valid;
+      setTrainedLetters(valid);
+    }).catch(() => setStatus('Saved letter samples could not be loaded from this extension profile.'));
+  }, []);
+
+  useEffect(() => {
+    if (!chromeApi) return;
+    const receiveLetterSample = (message: unknown, sender: { tab?: { id?: number } }) => {
+      if (!message || typeof message !== 'object' || !('type' in message)) return;
+      if (message.type === 'MV_LETTER_TRAINING_REJECTED' && targetTab.current === sender.tab?.id) {
+        trainingLetterRef.current = null;
+        setStatus('Sample was too short to learn. Arm it again and draw the letter slowly in one continuous pinch stroke.');
+        return;
+      }
+      if (message.type !== 'MV_LETTER_TRAINING_SAMPLE' || !('letter' in message) || typeof message.letter !== 'string' || !/^[A-Z]$/.test(message.letter)
+        || !('points' in message) || !Array.isArray(message.points)
+        || targetTab.current !== sender.tab?.id) return;
+      const points = message.points.filter((point): point is LetterPoint => !!point && typeof point === 'object'
+        && 'x' in point && 'y' in point && Number.isFinite(point.x) && Number.isFinite(point.y)
+        && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1);
+      if (points.length < 16 || points.length > 64 || trainingLetterRef.current !== message.letter) return;
+      const next = { ...trainedLettersRef.current, [message.letter]: [...(trainedLettersRef.current[message.letter] || []), points].slice(-3) };
+      trainedLettersRef.current = next;
+      trainingLetterRef.current = null;
+      setTrainedLetters(next);
+      setStatus(`Saved a local handwriting sample for ${message.letter}. Draw a few more samples for better matching.`);
+      void chromeApi.storage.local.set({ 'mindvault-handwriting-templates-v1': next }).catch(() => setStatus('Sample was used for this session, but could not be saved to extension storage.'));
+    };
+    chromeApi.runtime.onMessage.addListener(receiveLetterSample);
+    return () => chromeApi.runtime.onMessage.removeListener(receiveLetterSample);
   }, []);
 
   const speakFocusReminder = useCallback(() => {
@@ -107,7 +165,7 @@ const SidePanel: React.FC = () => {
       await chromeApi.scripting.insertCSS({ target: { tabId: tab.id }, files: ['content-overlay.css'] });
       await chromeApi.scripting.executeScript({ target: { tabId: tab.id }, files: ['content-overlay.js'] });
       targetTab.current = tab.id;
-      const response = await chromeApi.tabs.sendMessage(tab.id, { type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, drawTool, drawColor, drawWidth, smartInk, letterRecognition, circleSearchEnabled });
+      const response = await chromeApi.tabs.sendMessage(tab.id, { type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, drawTool, drawColor, drawWidth, smartInk, letterRecognition, learnedLetterTemplates: trainedLetters, circleSearchEnabled });
       if (!response || typeof response !== 'object' || !('ready' in response) || response.ready !== true || !('protocolVersion' in response) || response.protocolVersion !== PAGE_LAYER_PROTOCOL_VERSION) {
         targetTab.current = null;
         setConnected(false);
@@ -121,7 +179,7 @@ const SidePanel: React.FC = () => {
       targetTab.current = null;
       setStatus('The page layer did not respond. Reload a regular website and reconnect; Chrome blocks extension layers on chrome://, the Web Store, and some PDFs.');
     }
-  }, [mode, selectionEnabled, drawMode, drawTool, drawColor, drawWidth, smartInk, letterRecognition, circleSearchEnabled]);
+  }, [mode, selectionEnabled, drawMode, drawTool, drawColor, drawWidth, smartInk, letterRecognition, trainedLetters, circleSearchEnabled]);
 
   useEffect(() => {
     if (autoConnectAttempted.current) return;
@@ -145,8 +203,8 @@ const SidePanel: React.FC = () => {
   }, [active, focusCoachEnabled, notifyTabChange]);
 
   useEffect(() => {
-    if (connected) send({ type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, drawTool, drawColor, drawWidth, smartInk, letterRecognition, circleSearchEnabled });
-  }, [connected, mode, selectionEnabled, drawMode, drawTool, drawColor, drawWidth, smartInk, letterRecognition, circleSearchEnabled, send]);
+    if (connected) send({ type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, drawTool, drawColor, drawWidth, smartInk, letterRecognition, learnedLetterTemplates: trainedLetters, circleSearchEnabled });
+  }, [connected, mode, selectionEnabled, drawMode, drawTool, drawColor, drawWidth, smartInk, letterRecognition, trainedLetters, circleSearchEnabled, send]);
 
   useEffect(() => () => {
     if (targetTab.current && chromeApi) void chromeApi.tabs.sendMessage(targetTab.current, { type: 'MV_STOP' }).catch(() => {});
@@ -168,6 +226,21 @@ const SidePanel: React.FC = () => {
         : 'Pen lifted. Pinch and move to continue.');
     }
   }, [drawMode, drawTool, send]);
+  const armLetterSample = useCallback(async () => {
+    if (!connected) return;
+    trainingLetterRef.current = calibrationLetter;
+    const sent = await send({ type: 'MV_ARM_LETTER_SAMPLE', letter: calibrationLetter });
+    if (sent) setStatus(`Ready to learn ${calibrationLetter}. Keep Smart Ink on, pinch-draw it once, then release.`);
+    else trainingLetterRef.current = null;
+  }, [calibrationLetter, connected, send]);
+  const clearLetterSamples = useCallback(async () => {
+    const empty: LearnedLetterTemplates = {};
+    trainedLettersRef.current = empty;
+    setTrainedLetters(empty);
+    trainingLetterRef.current = null;
+    await chromeApi?.storage.local.set({ 'mindvault-handwriting-templates-v1': empty }).catch(() => setStatus('Could not clear saved letter samples.'));
+    setStatus('Personal letter samples cleared from this extension profile.');
+  }, []);
   const searchWordAtCircle = useCallback(async (point: { x: number; y: number }) => {
     const tabId = targetTab.current;
     if (!tabId || !chromeApi) return;
@@ -316,6 +389,18 @@ const SidePanel: React.FC = () => {
         <input type="checkbox" checked={letterRecognition} disabled={active} onChange={event => setLetterRecognition(event.currentTarget.checked)} className="mt-0.5"/>
         <span><strong>Correct letters A–Z</strong> · local best-match across the uppercase alphabet. Draw each letter in one continuous pinch stroke; only confident matches become clean text, and other strokes remain ink. This is not cursive or multi-stroke recognition.</span>
       </label>}
+      {drawMode && drawTool === 'freehand' && smartInk && letterRecognition && <div className="ml-9 space-y-1.5 rounded-lg border border-midnight-700 p-2">
+        <p className="text-[11px] font-medium text-slate-200">Teach it your handwriting</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-[11px] text-slate-400" htmlFor="letter-sample-target">Sample letter</label>
+          <select id="letter-sample-target" aria-label="Letter to train" value={calibrationLetter} disabled={active} onChange={event => setCalibrationLetter(event.currentTarget.value)} className="rounded border border-midnight-700 bg-midnight-950 px-2 py-1 text-xs text-slate-200">
+            {'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter => <option key={letter} value={letter}>{letter}</option>)}
+          </select>
+          <button type="button" disabled={!connected || active} onClick={() => void armLetterSample()} className="rounded border border-cyan-300/30 bg-cyan-300/10 px-2 py-1 text-[11px] text-cyan-100 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">Record next stroke</button>
+          <button type="button" disabled={!Object.keys(trainedLetters).length || active} onClick={() => void clearLetterSamples()} className="rounded border border-midnight-700 px-2 py-1 text-[11px] text-slate-300 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">Clear samples</button>
+        </div>
+        <p className="text-[10px] leading-4 text-slate-500">{trainedLetters[calibrationLetter]?.length || 0} examples for {calibrationLetter} · {Object.values(trainedLetters).reduce((sum, samples) => sum + samples.length, 0)} total. Add 2–3 examples for letters it confuses. Samples stay in this browser; camera video is not stored or sent.</p>
+      </div>}
       {drawMode && <label className="ml-5 block space-y-1 text-[11px] text-slate-400" htmlFor="page-pen-pinch-sensitivity">
         <span>Pinch sensitivity · increase if pen-down misses; decrease if it triggers too easily</span>
         <input id="page-pen-pinch-sensitivity" type="range" min="0.30" max="0.58" step="0.01" value={pinchPressRatio} disabled={active} onChange={event => setPinchPressRatio(event.currentTarget.valueAsNumber)} className="block w-full accent-cyan-300" aria-valuetext={`${Math.round((pinchPressRatio - 0.30) / 0.28 * 100)} percent sensitive`}/>

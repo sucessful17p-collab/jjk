@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "MindVault Focus Capture & Hands-free",
-  "version": "2.1.0",
+  "version": "2.3.0",
   "minimum_chrome_version": "116",
   "description": "Capture source excerpts and use a privacy-conscious hands-free pointer on Chrome web pages.",
-  "permissions": ["activeTab", "scripting", "clipboardWrite", "sidePanel"],
+  "permissions": ["activeTab", "scripting", "clipboardWrite", "sidePanel", "storage"],
   "host_permissions": ["https://storage.googleapis.com/*"],
   "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
   "side_panel": { "default_path": "sidepanel.html" },

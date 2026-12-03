@@ -1,7 +1,7 @@
 (() => {
   if (globalThis.__mindVaultPageOverlayInstalled) return;
   globalThis.__mindVaultPageOverlayInstalled = true;
-  const OVERLAY_PROTOCOL_VERSION = '2.1.0';
+  const OVERLAY_PROTOCOL_VERSION = '2.3.0';
   const SELECTABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
   let cursor = null;
   let pageToolBadge = null;
@@ -14,6 +14,8 @@
   let drawingWidth = 4;
   let smartInk = false;
   let letterRecognition = false;
+  let learnedLetterTemplates = {};
+  let letterTrainingTarget = null;
   let circleSearchEnabled = false;
   let drawing = false;
   let previousStrokePoint = null;
@@ -339,9 +341,12 @@
     }
     const xs = sampled.map(item => item.x), ys = sampled.map(item => item.y);
     const left = Math.min(...xs), top = Math.min(...ys), width = Math.max(...xs) - left, height = Math.max(...ys) - top;
-    const scale = Math.max(width, height, 1);
-    const offsetX = (1 - width / scale) / 2, offsetY = (1 - height / scale) / 2;
-    return sampled.map(item => ({ x: (item.x - left) / scale + offsetX, y: (item.y - top) / scale + offsetY }));
+    // Normalize width and height independently: people write the same letter
+    // with very different proportions, especially when controlling a cursor.
+    return sampled.map(item => ({
+      x: width > 0 ? (item.x - left) / width : 0.5,
+      y: height > 0 ? (item.y - top) / height : 0.5,
+    }));
   }
 
   function letterTemplates() {
@@ -351,7 +356,7 @@
     });
     const sCurve = [{ x: 0.94, y: 0.06 }, { x: 0.62, y: 0.02 }, { x: 0.28, y: 0.06 }, { x: 0.08, y: 0.22 }, { x: 0.16, y: 0.39 }, { x: 0.5, y: 0.49 }, { x: 0.84, y: 0.6 }, { x: 0.94, y: 0.77 }, { x: 0.76, y: 0.93 }, { x: 0.4, y: 0.98 }, { x: 0.06, y: 0.94 }];
     const path = values => values.map(([x, y]) => ({ x, y }));
-    return [
+    const builtIns = [
       ['A', path([[.06,.98],[.5,.02],[.96,.98],[.75,.98],[.66,.68],[.32,.68],[.22,.93]])],
       ['B', path([[.08,.98],[.08,.03],[.56,.03],[.88,.12],[.94,.3],[.83,.46],[.1,.5],[.78,.5],[.94,.66],[.9,.86],[.62,.97],[.08,.98]])],
       ['C', arc(-Math.PI / 4, -7 * Math.PI / 4)],
@@ -379,25 +384,70 @@
       ['Y', path([[.06,.03],[.5,.49],[.94,.03],[.5,.49],[.5,.97]])],
       ['Z', path([[.08,.08],[.92,.08],[.08,.92],[.92,.92]])],
     ];
+    const personal = Object.entries(learnedLetterTemplates).flatMap(([letter, samples]) => samples.map(sample => [letter, sample]));
+    return [...builtIns, ...personal];
   }
 
   function recognizeLetter(points) {
     const input = resampleStroke(points);
     if (input.length < 2) return null;
-    const distance = (first, second, reverse = false) => first.reduce((sum, item, index) => {
-      const other = second[reverse ? second.length - 1 - index : index];
-      return sum + Math.hypot(item.x - other.x, item.y - other.y);
-    }, 0) / first.length;
-    const candidates = letterTemplates().map(([letter, template]) => {
+    const pointDistance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const elasticDistance = (first, second) => {
+      const rows = first.length, columns = second.length;
+      const costs = Array.from({ length: rows + 1 }, () => Array(columns + 1).fill(Infinity));
+      costs[0][0] = 0;
+      for (let row = 1; row <= rows; row++) {
+        const from = Math.max(1, row - 7), to = Math.min(columns, row + 7);
+        for (let column = from; column <= to; column++) {
+          costs[row][column] = pointDistance(first[row - 1], second[column - 1]) + Math.min(costs[row - 1][column], costs[row][column - 1], costs[row - 1][column - 1]);
+        }
+      }
+      return costs[rows][columns] / (rows + columns);
+    };
+    const cloudDistance = (first, second) => {
+      const directed = (source, target) => source.reduce((sum, item) => sum + Math.min(...target.map(other => pointDistance(item, other))), 0) / source.length;
+      return (directed(first, second) + directed(second, first)) / 2;
+    };
+    const pathDistance = (first, second) => 0.72 * elasticDistance(first, second) + 0.28 * cloudDistance(first, second);
+    const candidateScores = new Map();
+    for (const [letter, template] of letterTemplates()) {
       const normalized = resampleStroke(template);
-      return { letter, score: Math.min(distance(input, normalized), distance(input, normalized, true)) };
-    }).sort((first, second) => first.score - second.score);
+      let score = Math.min(pathDistance(input, normalized), pathDistance(input, [...normalized].reverse()));
+      // Closed letters can begin anywhere around the loop. Compare a few
+      // rotated starts so the user's pen-down location doesn't decide O.
+      if (letter === 'O') {
+        for (let offset = 4; offset < normalized.length; offset += 4) {
+          const rotated = [...normalized.slice(offset), ...normalized.slice(0, offset)];
+          score = Math.min(score, pathDistance(input, rotated), pathDistance(input, [...rotated].reverse()));
+        }
+      }
+      candidateScores.set(letter, Math.min(candidateScores.get(letter) ?? Infinity, score));
+    }
+    const candidates = [...candidateScores].map(([letter, score]) => ({ letter, score })).sort((first, second) => first.score - second.score);
     const best = candidates[0], runnerUp = candidates[1];
-    return best && best.score < 0.13 && (!runnerUp || runnerUp.score - best.score > 0.018) ? best.letter : null;
+    return best && best.score < 0.15 && (!runnerUp || runnerUp.score - best.score > 0.022) ? best.letter : null;
   }
 
   function finishSmartStroke() {
     if (!smartInk || drawingTool !== 'freehand' || strokePoints.length < 2) {
+      strokePoints = [];
+      linePreviewContext?.clearRect(0, 0, innerWidth, innerHeight);
+      return;
+    }
+    if (letterTrainingTarget && strokePoints.length < 16) {
+      letterTrainingTarget = null;
+      drawStroke(drawingContext, strokePoints);
+      chrome.runtime.sendMessage({ type: 'MV_LETTER_TRAINING_REJECTED' }).catch(() => {});
+      strokePoints = [];
+      linePreviewContext?.clearRect(0, 0, innerWidth, innerHeight);
+      return;
+    }
+    if (letterTrainingTarget) {
+      const sample = resampleStroke(strokePoints, 48);
+      const letter = letterTrainingTarget;
+      letterTrainingTarget = null;
+      drawStroke(drawingContext, strokePoints);
+      chrome.runtime.sendMessage({ type: 'MV_LETTER_TRAINING_SAMPLE', letter, points: sample }).catch(() => {});
       strokePoints = [];
       linePreviewContext?.clearRect(0, 0, innerWidth, innerHeight);
       return;
@@ -540,6 +590,14 @@
       drawingWidth = Number.isFinite(message.drawWidth) ? Math.min(10, Math.max(2, message.drawWidth)) : 4;
       smartInk = message.smartInk === true;
       letterRecognition = message.letterRecognition === true;
+      learnedLetterTemplates = {};
+      if (message.learnedLetterTemplates && typeof message.learnedLetterTemplates === 'object') {
+        for (const [letter, samples] of Object.entries(message.learnedLetterTemplates)) {
+          if (!/^[A-Z]$/.test(letter) || !Array.isArray(samples)) continue;
+          learnedLetterTemplates[letter] = samples.filter(sample => Array.isArray(sample) && sample.length >= 16 && sample.length <= 64
+            && sample.every(item => item && Number.isFinite(item.x) && Number.isFinite(item.y) && item.x >= 0 && item.x <= 1 && item.y >= 0 && item.y <= 1)).slice(0, 3);
+        }
+      }
       if (drawingContext && linePreviewContext) {
         drawingContext.strokeStyle = drawingColor;
         drawingContext.fillStyle = drawingColor;
@@ -552,6 +610,10 @@
       ensureCursor();
       updatePageToolLayer();
       sendResponse({ ready: true, protocolVersion: OVERLAY_PROTOCOL_VERSION });
+      return false;
+    }
+    if (message.type === 'MV_ARM_LETTER_SAMPLE') {
+      letterTrainingTarget = smartInk && letterRecognition && typeof message.letter === 'string' && /^[A-Z]$/.test(message.letter) ? message.letter : null;
       return false;
     }
     if (message.type === 'MV_POINTER') {
@@ -637,6 +699,7 @@
       drawing = false;
       previousStrokePoint = null;
       strokePoints = [];
+      letterTrainingTarget = null;
       lineStartPoint = null;
       lineEndPoint = null;
       clearDwell();
