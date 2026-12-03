@@ -1,7 +1,7 @@
 (() => {
   if (globalThis.__mindVaultPageOverlayInstalled) return;
   globalThis.__mindVaultPageOverlayInstalled = true;
-  const OVERLAY_PROTOCOL_VERSION = '2.3.0';
+  const OVERLAY_PROTOCOL_VERSION = '2.4.0';
   const SELECTABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
   let cursor = null;
   let pageToolBadge = null;
@@ -227,8 +227,15 @@
     linePreviewCanvas.id = 'mindvault-line-preview-layer';
     drawingCanvas.setAttribute('aria-hidden', 'true');
     linePreviewCanvas.setAttribute('aria-hidden', 'true');
-    Object.assign(drawingCanvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', zIndex: '2147483646', pointerEvents: 'none' });
-    Object.assign(linePreviewCanvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', zIndex: '2147483646', pointerEvents: 'none' });
+    for (const canvas of [drawingCanvas, linePreviewCanvas]) {
+      Object.assign(canvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', zIndex: '2147483646', pointerEvents: 'none' });
+      canvas.style.setProperty('background', 'transparent', 'important');
+      canvas.style.setProperty('background-color', 'transparent', 'important');
+      canvas.style.setProperty('mix-blend-mode', 'normal', 'important');
+      canvas.style.setProperty('filter', 'none', 'important');
+      canvas.style.setProperty('display', 'block', 'important');
+      canvas.style.setProperty('visibility', 'visible', 'important');
+    }
     const resize = () => {
       if (!drawingCanvas) return;
       const scale = Math.max(1, Math.min(2, window.devicePixelRatio || 1));

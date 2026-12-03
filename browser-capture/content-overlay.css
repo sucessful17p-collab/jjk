@@ -23,6 +23,21 @@
   background: rgb(246 193 119 / 12%) !important;
   box-shadow: 0 0 0 5px rgb(246 193 119 / 12%), 0 0 24px rgb(246 193 119 / 52%) !important;
 }
+#mindvault-handwriting-layer,
+#mindvault-line-preview-layer {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  mix-blend-mode: normal !important;
+  filter: none !important;
+  pointer-events: none !important;
+}
 
 /* Scoped, decorative gesture effects on the connected web page. */
 #mindvault-gesture-effect { position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483000!important;overflow:hidden!important;color:#f5fbff!important;font-family:system-ui,sans-serif!important;isolation:isolate!important;pointer-events:none!important }

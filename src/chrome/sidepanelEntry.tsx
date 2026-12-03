@@ -24,7 +24,7 @@ interface ChromeApi {
   storage: { local: { get(keys: string[]): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> } };
 }
 const chromeApi = (globalThis as typeof globalThis & { chrome?: ChromeApi }).chrome;
-const PAGE_LAYER_PROTOCOL_VERSION = '2.3.0';
+const PAGE_LAYER_PROTOCOL_VERSION = '2.4.0';
 
 const SidePanel: React.FC = () => {
   const controller = useRef<HandsFreeControllerHandle>(null);
