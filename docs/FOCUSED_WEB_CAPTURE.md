@@ -5,8 +5,9 @@ MindVault's browser capture flow saves a passage the user intentionally highligh
 ## Install the extension
 
 1. Open `chrome://extensions` in Chrome and enable **Developer mode**.
-2. Choose **Load unpacked** and select this repository's `browser-capture` folder.
-3. Pin **MindVault Focus Capture** in the toolbar if desired. The extension requests `activeTab` and `scripting` access so it can read the active page only after a user click, plus `clipboardWrite` to stage the capture for MindVault.
+2. From the repository root, run `npm run build:chrome-extension`.
+3. Choose **Load unpacked** and select `browser-capture/extension-build`. Do not load the `browser-capture` source folder; its side-panel page is not bundled for Chrome.
+4. Pin **MindVault Focus Capture** in the toolbar if desired. The extension requests `activeTab` and `scripting` access so it can read the active page only after a user click, plus `clipboardWrite` to stage the capture for MindVault.
 
 ## Capture a source excerpt
 

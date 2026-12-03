@@ -1,6 +1,7 @@
 (() => {
   if (globalThis.__mindVaultPageOverlayInstalled) return;
   globalThis.__mindVaultPageOverlayInstalled = true;
+  const OVERLAY_PROTOCOL_VERSION = '1.6.0';
   const SELECTABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
   let cursor = null;
   let pageToolBadge = null;
@@ -327,7 +328,7 @@
       circleSearchEnabled = message.circleSearchEnabled === true;
       ensureCursor();
       updatePageToolLayer();
-      sendResponse({ ready: true });
+      sendResponse({ ready: true, protocolVersion: OVERLAY_PROTOCOL_VERSION });
       return false;
     }
     if (message.type === 'MV_POINTER') {

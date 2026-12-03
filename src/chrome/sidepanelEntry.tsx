@@ -18,6 +18,7 @@ interface ChromeApi {
   runtime: { getURL(path: string): string };
 }
 const chromeApi = (globalThis as typeof globalThis & { chrome?: ChromeApi }).chrome;
+const PAGE_LAYER_PROTOCOL_VERSION = '1.6.0';
 
 const SidePanel: React.FC = () => {
   const controller = useRef<HandsFreeControllerHandle>(null);
@@ -100,13 +101,19 @@ const SidePanel: React.FC = () => {
       await chromeApi.scripting.insertCSS({ target: { tabId: tab.id }, files: ['content-overlay.css'] });
       await chromeApi.scripting.executeScript({ target: { tabId: tab.id }, files: ['content-overlay.js'] });
       targetTab.current = tab.id;
-      await chromeApi.tabs.sendMessage(tab.id, { type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, circleSearchEnabled });
+      const response = await chromeApi.tabs.sendMessage(tab.id, { type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, circleSearchEnabled });
+      if (!response || typeof response !== 'object' || !('ready' in response) || response.ready !== true || !('protocolVersion' in response) || response.protocolVersion !== PAGE_LAYER_PROTOCOL_VERSION) {
+        targetTab.current = null;
+        setConnected(false);
+        setStatus('This tab has a stale MindVault page layer. Reload the webpage, then choose Connect to active tab again.');
+        return;
+      }
       setConnected(true);
-      setStatus('Connected to this tab. Start the camera to place the pointer over the page.');
+      setStatus('Page layer is connected and ready. Choose a tool, then start the camera pointer.');
     } catch {
       setConnected(false);
       targetTab.current = null;
-      setStatus('Chrome blocks overlays on some pages (such as chrome://, the Chrome Web Store, and some PDFs). Open a regular website and connect again.');
+      setStatus('The page layer did not respond. Reload a regular website and reconnect; Chrome blocks extension layers on chrome://, the Web Store, and some PDFs.');
     }
   }, [mode, selectionEnabled, drawMode, circleSearchEnabled]);
 
@@ -227,7 +234,7 @@ const SidePanel: React.FC = () => {
   };
 
   return <main className="min-h-screen space-y-4 bg-midnight-950 p-4 text-slate-100">
-    <header><p className="text-[10px] font-semibold tracking-[.2em] text-cyan-200">MINDVAULT · CHROME ACCESS</p><h1 className="mt-1 text-xl font-bold">Hands-free page layer</h1><p className="mt-2 text-xs leading-5 text-slate-400">This side panel stays open beside your current page. The pointer, pinch selection, and two-finger scrolling are applied directly to that page. Chrome’s own UI and other desktop apps are outside extension access.</p></header>
+    <header><p className="text-[10px] font-semibold tracking-[.2em] text-cyan-200">MINDVAULT · CHROME ACCESS</p><h1 className="mt-1 text-xl font-bold">Hands-free page layer</h1><p className="mt-2 text-xs leading-5 text-slate-400">This side panel controls the connected webpage: move the pointer, pinch to select or draw, scroll with two fingers, or circle a word to prepare a confirmed Google search. Camera frames stay in this panel; the connected page receives only the local pointer and tool actions you make. Chrome’s own UI and other desktop apps are outside extension access.</p></header>
     <section className="space-y-3 rounded-xl border border-midnight-700 bg-midnight-900 p-3">
       <button type="button" onClick={() => void connectActiveTab()} className="w-full rounded-lg border border-cyan-300/40 bg-cyan-300/10 px-3 py-2 text-sm font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">{connected ? 'Reconnect active tab' : 'Connect to active tab'}</button>
       <fieldset className="grid grid-cols-2 gap-2" aria-label="Pointer tracking mode">
@@ -276,7 +283,7 @@ const SidePanel: React.FC = () => {
       <p className="pl-5 text-[11px] leading-4 text-slate-500">Selecting this opens a transparent drawing layer on the connected page. Start the camera, pinch to put the pen down, then move your hand; release to lift the pen. Strokes are smoothed and Clear removes them.</p>
       {drawMode && <button type="button" disabled={!connected} onClick={() => void send({ type: 'MV_DRAW_CLEAR' })} className="rounded-lg border border-midnight-700 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-electric">Clear page drawing</button>}
       <label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={circleSearchEnabled} disabled={active} onChange={event => { setCircleSearchEnabled(event.target.checked); if (event.target.checked) setDrawMode(false); setSearchWord(''); }}/><span>Circle a word to find it on Google</span></label>
-      <p className="pl-5 text-[11px] leading-4 text-slate-500">The connected page shows a circle guide. Trace one complete loop around a word with your index finger and return near where you started. The detector tolerates an imperfect loop; MindVault reads only the word at its center and waits for your confirmation before opening Google.</p>
+      <p className="pl-5 text-[11px] leading-4 text-slate-500">A dashed ring follows your pointer on the connected page. Trace a full loop around one ordinary webpage text word with your index finger and return close to where you started. The detector tolerates some unevenness; it reads the single text word under the loop’s center and waits for your confirmation before opening Google. Text inside images, canvas, or some custom viewers cannot be read.</p>
       {searchWord && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-300/5 p-2" role="status"><span className="text-xs text-cyan-100">Search “{searchWord}”?</span><button type="button" onClick={() => void searchCircledWord()} className="rounded bg-cyan-300/15 px-2 py-1 text-xs font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">Search</button><button type="button" onClick={() => setSearchWord('')} className="rounded px-2 py-1 text-xs text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">Dismiss</button></div>}
     </section>}
     {mode === 'hand' && <section className="space-y-2 rounded-xl border border-midnight-700 bg-midnight-900 p-3" aria-labelledby="gesture-effects-title">
@@ -297,7 +304,7 @@ const SidePanel: React.FC = () => {
       </div>
       <p className="text-[11px] leading-4 text-slate-500">Effects appear over the connected webpage. Camera frames stay in this extension panel and are not sent into the page.</p>
     </section>}
-    <p className="rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-[11px] leading-5 text-amber-100">Camera permission is requested only when you start. Frames stay in the side panel and are processed on-device; only cursor, scroll, and selection actions are sent to the connected page. Switching tabs disconnects the old page; choose Connect active tab to attach the new one. Some protected browser pages cannot be injected.</p>
+    <p className="rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-[11px] leading-5 text-amber-100">Camera permission is requested only when you start. Frames stay in the side panel and are processed on-device. The connected page receives pointer, scroll, selection, and drawing actions; circle search reads one ordinary page-text word at the detected center and opens Google only after you confirm. Switching tabs disconnects the old page; connect the new one. Some protected browser pages cannot be injected.</p>
     <HandsFreeController ref={controller} active={active} dwellEnabled={selectionEnabled} mode={mode} scrollEnabled scrollSensitivity={2.5} zoomEnabled={false} zoomScale={100} onZoomChange={() => {}} onStatus={setStatus} onActiveChange={setActive} onExternalPointerMove={movePointer} onExternalScroll={scrollPage} onExternalSelect={selectAtPointer}
       onFirewallJutsuTrigger={() => { void triggerEffect('firewall'); }}
       onDomainExpansionTrigger={() => { void triggerEffect('infinity'); }}

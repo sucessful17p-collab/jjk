@@ -22,4 +22,4 @@ The APK can run local capture and deterministic fallback without Firebase config
 
 ## Chrome focused-capture extension
 
-The Chrome extension is separately installed from the repository's `browser-capture` folder. Follow [Focused Web Capture](FOCUSED_WEB_CAPTURE.md) to load it unpacked, highlight an excerpt, copy the source details, and import it into MindVault.
+The Chrome extension is built with `npm run build:chrome-extension` and loaded unpacked from `browser-capture/extension-build`; the `browser-capture` source folder is not the runnable package. Follow [Focused Web Capture](FOCUSED_WEB_CAPTURE.md) to install it, highlight an excerpt, copy the source details, and import it into MindVault.

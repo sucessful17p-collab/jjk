@@ -165,6 +165,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     if (!focusPausedRef.current && now - eyesClosedSinceRef.current >= 700) {
       focusPausedRef.current = true;
       onExternalPointerMove?.(null);
+      onExternalPinchState?.(false);
       if (cursorRef.current) cursorRef.current.style.display = 'none';
       pinchActiveRef.current = false;
       scrollActiveRef.current = false;
@@ -593,6 +594,12 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
 
             const secondIndexTip = result.landmarks[1]?.[8];
             if (zoomEnabled && secondIndexTip) {
+              if (!zoomModeRef.current) {
+                circleSearchPathRef.current = [];
+                onExternalPinchState?.(false);
+                onExternalPointerMove?.(null);
+                pinchActiveRef.current = false;
+              }
               const span = Math.hypot(indexTip.x - secondIndexTip.x, indexTip.y - secondIndexTip.y);
               if (previousHandSpanRef.current === null) previousHandSpanRef.current = span;
               const spanDelta = span - previousHandSpanRef.current;
@@ -614,6 +621,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             }
             if (zoomModeRef.current) {
               zoomModeRef.current = false;
+              circleSearchPathRef.current = [];
               previousHandSpanRef.current = null;
               setStatus('Two-hand zoom ended. Point with one hand, raise two fingers to scroll, or pinch to select.');
             }
@@ -621,20 +629,6 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             const mapped = mapHandPosition({ x: indexTip.x, y: indexTip.y }, window.innerWidth, window.innerHeight);
             const normalizedPoint = { x: 1 - indexTip.x, y: indexTip.y };
             onExternalPointerMove?.(normalizedPoint);
-            if (circleSearchEnabled && onExternalCircle && now >= circleSearchCooldownRef.current) {
-              const path = circleSearchPathRef.current;
-              path.push({ ...normalizedPoint, t: now });
-              // Give slower deliberate tracing enough time to complete without
-              // letting stale movement remain eligible indefinitely.
-              while (path.length && now - path[0]!.t > 4000) path.shift();
-              if (path.length >= 12 && isClosedCirclePath(path)) {
-                const center = path.reduce((sum, p) => ({ x: sum.x + p.x / path.length, y: sum.y + p.y / path.length }), { x: 0, y: 0 });
-                circleSearchPathRef.current = [];
-                circleSearchCooldownRef.current = now + 2500;
-                setStatus('Circle gesture recognized. Review the word under the circle before searching.');
-                onExternalCircle(center);
-              }
-            } else circleSearchPathRef.current = [];
             const point = {
               x: filterXRef.current.filter(mapped.x, now),
               y: filterYRef.current.filter(mapped.y, now),
@@ -655,6 +649,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               && indexTip.y < indexPip.y - extensionMargin
               && middleTip.y < middlePip.y - extensionMargin;
             if (scrollGesture) {
+              circleSearchPathRef.current = [];
               // Smooth landmark jitter before differencing; otherwise every tiny
               // tracking wobble becomes a visible page nudge.
               const rawScrollY = (indexTip.y + middleTip.y) / 2;
@@ -684,6 +679,20 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               previousScrollYRef.current = null;
               scrollFilterRef.current.reset();
             }
+
+            if (circleSearchEnabled && onExternalCircle && now >= circleSearchCooldownRef.current) {
+              const path = circleSearchPathRef.current;
+              path.push({ ...normalizedPoint, t: now });
+              // Let slower deliberate loops complete, but discard old movement.
+              while (path.length && now - path[0]!.t > 4000) path.shift();
+              if (path.length >= 12 && isClosedCirclePath(path)) {
+                const center = path.reduce((sum, p) => ({ x: sum.x + p.x / path.length, y: sum.y + p.y / path.length }), { x: 0, y: 0 });
+                circleSearchPathRef.current = [];
+                circleSearchCooldownRef.current = now + 2500;
+                setStatus('Circle recognized. Review the word found at its center before searching.');
+                onExternalCircle(center);
+              }
+            } else circleSearchPathRef.current = [];
 
             const pinching = isPinchGesture({ x: thumbTip.x, y: thumbTip.y }, { x: indexTip.x, y: indexTip.y });
             if (pinching !== pinchActiveRef.current) onExternalPinchState?.(pinching);
