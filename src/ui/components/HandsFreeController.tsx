@@ -624,7 +624,9 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             if (circleSearchEnabled && onExternalCircle && now >= circleSearchCooldownRef.current) {
               const path = circleSearchPathRef.current;
               path.push({ ...normalizedPoint, t: now });
-              while (path.length && now - path[0]!.t > 2200) path.shift();
+              // Give slower deliberate tracing enough time to complete without
+              // letting stale movement remain eligible indefinitely.
+              while (path.length && now - path[0]!.t > 4000) path.shift();
               if (path.length >= 12 && isClosedCirclePath(path)) {
                 const center = path.reduce((sum, p) => ({ x: sum.x + p.x / path.length, y: sum.y + p.y / path.length }), { x: 0, y: 0 });
                 circleSearchPathRef.current = [];

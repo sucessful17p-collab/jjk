@@ -244,11 +244,12 @@
     if (!normalizedPoint || !Number.isFinite(normalizedPoint.x) || !Number.isFinite(normalizedPoint.y)) return '';
     const x = Math.min(innerWidth - 1, Math.max(0, normalizedPoint.x * innerWidth));
     const y = Math.min(innerHeight - 1, Math.max(0, normalizedPoint.y * innerHeight));
+    const caretPosition = document.caretPositionFromPoint?.(x, y);
     const range = document.caretRangeFromPoint?.(x, y);
-    const node = range?.startContainer;
+    const node = caretPosition?.offsetNode ?? range?.startContainer;
     if (!node || node.nodeType !== Node.TEXT_NODE) return '';
     const text = node.textContent || '';
-    const offset = range.startOffset;
+    const offset = caretPosition?.offset ?? range?.startOffset ?? 0;
     const wordMatches = text.matchAll(/[\p{L}\p{N}_'-]+/gu);
     for (const match of wordMatches) {
       const start = match.index ?? 0;

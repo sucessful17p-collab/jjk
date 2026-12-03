@@ -36,6 +36,7 @@ const SidePanel: React.FC = () => {
   const [status, setStatus] = useState('Connect this tab, then start the camera. Video is processed locally.');
   const [openingCameraHelper, setOpeningCameraHelper] = useState(false);
   const autoConnectAttempted = useRef(false);
+  const drawingPinchRef = useRef(false);
   const beepAudioContext = useRef<AudioContext | null>(null);
 
   useEffect(() => () => {
@@ -146,7 +147,11 @@ const SidePanel: React.FC = () => {
   }, [send]);
   const selectAtPointer = useCallback(() => drawMode ? Promise.resolve(false) : send({ type: 'MV_SELECT' }), [drawMode, send]);
   const updateDrawState = useCallback((pinching: boolean) => {
-    if (drawMode) void send({ type: 'MV_DRAW_STATE', active: pinching });
+    if (drawMode && drawingPinchRef.current !== pinching) {
+      drawingPinchRef.current = pinching;
+      void send({ type: 'MV_DRAW_STATE', active: pinching });
+      setStatus(pinching ? 'Drawing layer: pen down. Move your index finger to write.' : 'Drawing layer: pen lifted. Pinch and move to continue.');
+    }
   }, [drawMode, send]);
   const searchWordAtCircle = useCallback(async (point: { x: number; y: number }) => {
     const tabId = targetTab.current;
