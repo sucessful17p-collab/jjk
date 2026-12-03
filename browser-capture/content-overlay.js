@@ -1,7 +1,7 @@
 (() => {
   if (globalThis.__mindVaultPageOverlayInstalled) return;
   globalThis.__mindVaultPageOverlayInstalled = true;
-  const OVERLAY_PROTOCOL_VERSION = '1.8.0';
+  const OVERLAY_PROTOCOL_VERSION = '2.1.0';
   const SELECTABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
   let cursor = null;
   let pageToolBadge = null;
@@ -12,11 +12,14 @@
   let drawingTool = 'freehand';
   let drawingColor = '#41e5dc';
   let drawingWidth = 4;
+  let smartInk = false;
+  let letterRecognition = false;
   let circleSearchEnabled = false;
   let drawing = false;
   let previousStrokePoint = null;
   let lineStartPoint = null;
   let lineEndPoint = null;
+  let strokePoints = [];
   let drawingCanvas = null;
   let drawingContext = null;
   let linePreviewCanvas = null;
@@ -246,7 +249,7 @@
         context.shadowColor = '#22d3ee';
         context.shadowBlur = 7;
       }
-      linePreviewContext?.setLineDash([9, 7]);
+      linePreviewContext?.setLineDash(smartInk && drawingTool === 'freehand' ? [] : [9, 7]);
     };
     (document.documentElement || document.body).append(drawingCanvas);
     (document.documentElement || document.body).append(linePreviewCanvas);
@@ -270,6 +273,14 @@
       return;
     }
     if (!drawingContext) return;
+    if (smartInk) {
+      const last = strokePoints[strokePoints.length - 1];
+      if (!last || Math.hypot(last.x - next.x, last.y - next.y) >= 2) strokePoints.push(next);
+      if (strokePoints.length > 600) strokePoints = strokePoints.filter((_point, index) => index % 2 === 0);
+      linePreviewContext?.clearRect(0, 0, innerWidth, innerHeight);
+      drawStroke(linePreviewContext, strokePoints);
+      return;
+    }
     if (previousStrokePoint) {
       drawingContext.beginPath();
       drawingContext.moveTo(previousStrokePoint.x, previousStrokePoint.y);
@@ -277,6 +288,144 @@
       drawingContext.stroke();
     }
     previousStrokePoint = next;
+  }
+
+  function drawStroke(context, points) {
+    if (!context || points.length < 2) return;
+    context.beginPath();
+    context.moveTo(points[0].x, points[0].y);
+    for (let index = 1; index < points.length; index++) context.lineTo(points[index].x, points[index].y);
+    context.stroke();
+  }
+
+  function recognizeSmartShape(points) {
+    if (points.length < 8) return null;
+    const xs = points.map(item => item.x);
+    const ys = points.map(item => item.y);
+    const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+    const width = right - left, height = bottom - top;
+    const diagonal = Math.hypot(width, height);
+    if (diagonal < 18) return null;
+    let length = 0;
+    for (let index = 1; index < points.length; index++) length += Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y);
+    const direct = Math.hypot(points[0].x - points[points.length - 1].x, points[0].y - points[points.length - 1].y);
+    if (length / diagonal < 1.08) return 'line';
+    if (direct / diagonal > 0.24 || width < 12 || height < 12) return null;
+    const centerX = (left + right) / 2, centerY = (top + bottom) / 2;
+    const radius = Math.max(1, Math.sqrt((width * width + height * height) / 8));
+    const radialError = Math.sqrt(points.reduce((sum, item) => sum + (Math.hypot(item.x - centerX, item.y - centerY) - radius) ** 2, 0) / points.length) / radius;
+    if (radialError < 0.17 && Math.min(width, height) / Math.max(width, height) > 0.48) return 'ellipse';
+    const perimeterError = points.reduce((sum, item) => {
+      const x = (item.x - left) / width, y = (item.y - top) / height;
+      return sum + Math.min(Math.abs(x), Math.abs(1 - x), Math.abs(y), Math.abs(1 - y));
+    }, 0) / points.length;
+    if (perimeterError < 0.075) return 'rectangle';
+    return null;
+  }
+
+  function resampleStroke(points, sampleCount = 32) {
+    const lengths = [0];
+    for (let index = 1; index < points.length; index++) lengths.push(lengths[index - 1] + Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y));
+    const total = lengths[lengths.length - 1];
+    if (total < 1) return [];
+    const sampled = [];
+    for (let sample = 0; sample < sampleCount; sample++) {
+      const target = total * sample / (sampleCount - 1);
+      let index = 1;
+      while (index < lengths.length - 1 && lengths[index] < target) index++;
+      const span = lengths[index] - lengths[index - 1];
+      const ratio = span > 0 ? (target - lengths[index - 1]) / span : 0;
+      sampled.push({ x: points[index - 1].x + (points[index].x - points[index - 1].x) * ratio, y: points[index - 1].y + (points[index].y - points[index - 1].y) * ratio });
+    }
+    const xs = sampled.map(item => item.x), ys = sampled.map(item => item.y);
+    const left = Math.min(...xs), top = Math.min(...ys), width = Math.max(...xs) - left, height = Math.max(...ys) - top;
+    const scale = Math.max(width, height, 1);
+    const offsetX = (1 - width / scale) / 2, offsetY = (1 - height / scale) / 2;
+    return sampled.map(item => ({ x: (item.x - left) / scale + offsetX, y: (item.y - top) / scale + offsetY }));
+  }
+
+  function letterTemplates() {
+    const arc = (start, end, count = 25) => Array.from({ length: count }, (_, index) => {
+      const angle = start + (end - start) * index / (count - 1);
+      return { x: 0.5 + 0.46 * Math.cos(angle), y: 0.5 + 0.46 * Math.sin(angle) };
+    });
+    const sCurve = [{ x: 0.94, y: 0.06 }, { x: 0.62, y: 0.02 }, { x: 0.28, y: 0.06 }, { x: 0.08, y: 0.22 }, { x: 0.16, y: 0.39 }, { x: 0.5, y: 0.49 }, { x: 0.84, y: 0.6 }, { x: 0.94, y: 0.77 }, { x: 0.76, y: 0.93 }, { x: 0.4, y: 0.98 }, { x: 0.06, y: 0.94 }];
+    const path = values => values.map(([x, y]) => ({ x, y }));
+    return [
+      ['A', path([[.06,.98],[.5,.02],[.96,.98],[.75,.98],[.66,.68],[.32,.68],[.22,.93]])],
+      ['B', path([[.08,.98],[.08,.03],[.56,.03],[.88,.12],[.94,.3],[.83,.46],[.1,.5],[.78,.5],[.94,.66],[.9,.86],[.62,.97],[.08,.98]])],
+      ['C', arc(-Math.PI / 4, -7 * Math.PI / 4)],
+      ['D', path([[.08,.98],[.08,.03],[.42,.03],[.77,.13],[.96,.34],[.98,.66],[.78,.88],[.45,.98],[.08,.98]])],
+      ['E', path([[.9,.04],[.1,.04],[.1,.96],[.92,.96],[.1,.96],[.1,.52],[.76,.52]])],
+      ['F', path([[.88,.04],[.1,.04],[.1,.96],[.1,.52],[.76,.52]])],
+      ['G', path([[.9,.18],[.72,.04],[.4,.02],[.14,.2],[.04,.5],[.14,.82],[.42,.98],[.76,.94],[.94,.74],[.94,.56],[.58,.56]])],
+      ['H', path([[.1,.03],[.1,.97],[.1,.52],[.9,.52],[.9,.03],[.9,.97]])],
+      ['I', path([[.12,.04],[.88,.04],[.5,.04],[.5,.96],[.12,.96],[.88,.96]])],
+      ['J', path([[.88,.03],[.88,.68],[.78,.9],[.55,.98],[.28,.92],[.12,.72]])],
+      ['K', path([[.12,.03],[.12,.97],[.12,.53],[.9,.04],[.12,.53],[.92,.97]])],
+      ['L', path([[.12,.03],[.12,.95],[.95,.95]])],
+      ['M', path([[.06,.97],[.06,.04],[.5,.52],[.94,.04],[.94,.97]])],
+      ['N', path([[.08,.97],[.08,.03],[.92,.97],[.92,.03]])],
+      ['O', arc(-Math.PI / 2, 3 * Math.PI / 2)],
+      ['P', path([[.12,.97],[.12,.03],[.58,.03],[.9,.12],[.94,.31],[.82,.46],[.12,.48]])],
+      ['Q', [...arc(-Math.PI / 2, 3 * Math.PI / 2, 23), { x: .62, y: .62 }, { x: .96, y: .98 }]],
+      ['R', path([[.1,.97],[.1,.03],[.56,.03],[.9,.12],[.94,.3],[.82,.46],[.1,.48],[.9,.97]])],
+      ['S', sCurve],
+      ['T', path([[.04,.04],[.96,.04],[.5,.04],[.5,.97]])],
+      ['U', path([[.08,.02],[.08,.58],[.16,.84],[.36,.98],[.64,.98],[.84,.84],[.92,.58],[.92,.02]])],
+      ['V', path([[.05,.02],[.5,.98],[.95,.02]])],
+      ['W', path([[.04,.03],[.22,.97],[.5,.5],[.78,.97],[.96,.03]])],
+      ['X', path([[.08,.03],[.92,.97],[.5,.5],[.92,.03],[.08,.97]])],
+      ['Y', path([[.06,.03],[.5,.49],[.94,.03],[.5,.49],[.5,.97]])],
+      ['Z', path([[.08,.08],[.92,.08],[.08,.92],[.92,.92]])],
+    ];
+  }
+
+  function recognizeLetter(points) {
+    const input = resampleStroke(points);
+    if (input.length < 2) return null;
+    const distance = (first, second, reverse = false) => first.reduce((sum, item, index) => {
+      const other = second[reverse ? second.length - 1 - index : index];
+      return sum + Math.hypot(item.x - other.x, item.y - other.y);
+    }, 0) / first.length;
+    const candidates = letterTemplates().map(([letter, template]) => {
+      const normalized = resampleStroke(template);
+      return { letter, score: Math.min(distance(input, normalized), distance(input, normalized, true)) };
+    }).sort((first, second) => first.score - second.score);
+    const best = candidates[0], runnerUp = candidates[1];
+    return best && best.score < 0.13 && (!runnerUp || runnerUp.score - best.score > 0.018) ? best.letter : null;
+  }
+
+  function finishSmartStroke() {
+    if (!smartInk || drawingTool !== 'freehand' || strokePoints.length < 2) {
+      strokePoints = [];
+      linePreviewContext?.clearRect(0, 0, innerWidth, innerHeight);
+      return;
+    }
+    const corrected = recognizeSmartShape(strokePoints);
+    const letter = letterRecognition ? recognizeLetter(strokePoints) : null;
+    if (letter && drawingContext) {
+      const xs = strokePoints.map(item => item.x), ys = strokePoints.map(item => item.y);
+      const width = Math.max(...xs) - Math.min(...xs), height = Math.max(...ys) - Math.min(...ys);
+      drawingContext.save();
+      drawingContext.shadowBlur = 0;
+      drawingContext.fillStyle = drawingColor;
+      drawingContext.textAlign = 'center';
+      drawingContext.textBaseline = 'middle';
+      drawingContext.font = `700 ${Math.max(18, Math.min(160, Math.max(width, height) * 0.88))}px system-ui,sans-serif`;
+      drawingContext.fillText(letter, (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2);
+      drawingContext.restore();
+    } else if (corrected && drawingContext) {
+      const xs = strokePoints.map(item => item.x), ys = strokePoints.map(item => item.y);
+      const start = { x: Math.min(...xs), y: Math.min(...ys) };
+      const end = { x: Math.max(...xs), y: Math.max(...ys) };
+      if (corrected === 'line') {
+        const first = strokePoints[0], last = strokePoints[strokePoints.length - 1];
+        drawShape(drawingContext, 'line', first, last);
+      } else drawShape(drawingContext, corrected, start, end);
+    } else drawStroke(drawingContext, strokePoints);
+    strokePoints = [];
+    linePreviewContext?.clearRect(0, 0, innerWidth, innerHeight);
   }
 
   function drawShape(context, shape, start, end) {
@@ -389,12 +538,15 @@
       drawingTool = ['line', 'rectangle', 'ellipse', 'arrow'].includes(message.drawTool) ? message.drawTool : 'freehand';
       drawingColor = ['#41e5dc', '#ffd166', '#ff6b8a', '#ffffff'].includes(message.drawColor) ? message.drawColor : '#41e5dc';
       drawingWidth = Number.isFinite(message.drawWidth) ? Math.min(10, Math.max(2, message.drawWidth)) : 4;
+      smartInk = message.smartInk === true;
+      letterRecognition = message.letterRecognition === true;
       if (drawingContext && linePreviewContext) {
         drawingContext.strokeStyle = drawingColor;
         drawingContext.fillStyle = drawingColor;
         drawingContext.lineWidth = drawingWidth;
         linePreviewContext.strokeStyle = drawingColor;
         linePreviewContext.lineWidth = drawingWidth;
+        linePreviewContext.setLineDash(smartInk && drawingTool === 'freehand' ? [] : [9, 7]);
       }
       circleSearchEnabled = message.circleSearchEnabled === true;
       ensureCursor();
@@ -411,6 +563,7 @@
         if (cursor) cursor.style.display = 'none';
         drawing = false;
         previousStrokePoint = null;
+        finishSmartStroke();
         lineStartPoint = null;
         lineEndPoint = null;
         linePreviewContext?.clearRect(0, 0, innerWidth, innerHeight);
@@ -446,13 +599,15 @@
         lineStartPoint = drawingTool !== 'freehand' ? start : null;
         lineEndPoint = lineStartPoint;
         previousStrokePoint = drawingTool === 'freehand' ? start : null;
-        if (drawingTool === 'freehand' && start && drawingContext) {
+        strokePoints = smartInk && drawingTool === 'freehand' && start ? [start] : [];
+        if (drawingTool === 'freehand' && start && drawingContext && !smartInk) {
           drawingContext.beginPath();
           drawingContext.arc(start.x, start.y, 2, 0, Math.PI * 2);
           drawingContext.fillStyle = drawingColor;
           drawingContext.fill();
         }
       } else if (drawing && !nextDrawing) {
+        finishSmartStroke();
         if (drawingTool !== 'freehand' && lineStartPoint && lineEndPoint && drawingContext) {
           drawShape(drawingContext, drawingTool, lineStartPoint, lineEndPoint);
         }
@@ -481,6 +636,7 @@
       point = null;
       drawing = false;
       previousStrokePoint = null;
+      strokePoints = [];
       lineStartPoint = null;
       lineEndPoint = null;
       clearDwell();

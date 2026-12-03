@@ -18,7 +18,7 @@ interface ChromeApi {
   runtime: { getURL(path: string): string };
 }
 const chromeApi = (globalThis as typeof globalThis & { chrome?: ChromeApi }).chrome;
-const PAGE_LAYER_PROTOCOL_VERSION = '1.8.0';
+const PAGE_LAYER_PROTOCOL_VERSION = '2.1.0';
 
 const SidePanel: React.FC = () => {
   const controller = useRef<HandsFreeControllerHandle>(null);
@@ -35,6 +35,8 @@ const SidePanel: React.FC = () => {
   const [drawTool, setDrawTool] = useState<'freehand' | 'line' | 'rectangle' | 'ellipse' | 'arrow'>('freehand');
   const [drawColor, setDrawColor] = useState('#41e5dc');
   const [drawWidth, setDrawWidth] = useState(4);
+  const [smartInk, setSmartInk] = useState(false);
+  const [letterRecognition, setLetterRecognition] = useState(false);
   const [pinchPressRatio, setPinchPressRatio] = useState(0.42);
   const [circleSearchEnabled, setCircleSearchEnabled] = useState(false);
   const [searchWord, setSearchWord] = useState('');
@@ -105,7 +107,7 @@ const SidePanel: React.FC = () => {
       await chromeApi.scripting.insertCSS({ target: { tabId: tab.id }, files: ['content-overlay.css'] });
       await chromeApi.scripting.executeScript({ target: { tabId: tab.id }, files: ['content-overlay.js'] });
       targetTab.current = tab.id;
-      const response = await chromeApi.tabs.sendMessage(tab.id, { type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, drawTool, drawColor, drawWidth, circleSearchEnabled });
+      const response = await chromeApi.tabs.sendMessage(tab.id, { type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, drawTool, drawColor, drawWidth, smartInk, letterRecognition, circleSearchEnabled });
       if (!response || typeof response !== 'object' || !('ready' in response) || response.ready !== true || !('protocolVersion' in response) || response.protocolVersion !== PAGE_LAYER_PROTOCOL_VERSION) {
         targetTab.current = null;
         setConnected(false);
@@ -119,7 +121,7 @@ const SidePanel: React.FC = () => {
       targetTab.current = null;
       setStatus('The page layer did not respond. Reload a regular website and reconnect; Chrome blocks extension layers on chrome://, the Web Store, and some PDFs.');
     }
-  }, [mode, selectionEnabled, drawMode, drawTool, drawColor, drawWidth, circleSearchEnabled]);
+  }, [mode, selectionEnabled, drawMode, drawTool, drawColor, drawWidth, smartInk, letterRecognition, circleSearchEnabled]);
 
   useEffect(() => {
     if (autoConnectAttempted.current) return;
@@ -143,8 +145,8 @@ const SidePanel: React.FC = () => {
   }, [active, focusCoachEnabled, notifyTabChange]);
 
   useEffect(() => {
-    if (connected) send({ type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, drawTool, drawColor, drawWidth, circleSearchEnabled });
-  }, [connected, mode, selectionEnabled, drawMode, drawTool, drawColor, drawWidth, circleSearchEnabled, send]);
+    if (connected) send({ type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, drawTool, drawColor, drawWidth, smartInk, letterRecognition, circleSearchEnabled });
+  }, [connected, mode, selectionEnabled, drawMode, drawTool, drawColor, drawWidth, smartInk, letterRecognition, circleSearchEnabled, send]);
 
   useEffect(() => () => {
     if (targetTab.current && chromeApi) void chromeApi.tabs.sendMessage(targetTab.current, { type: 'MV_STOP' }).catch(() => {});
@@ -306,6 +308,14 @@ const SidePanel: React.FC = () => {
           <span aria-live="polite">{drawWidth}px</span>
         </label>
       </div>}
+      {drawMode && drawTool === 'freehand' && <label className="ml-5 flex items-start gap-2 text-[11px] leading-4 text-slate-300">
+        <input type="checkbox" checked={smartInk} disabled={active} onChange={event => setSmartInk(event.currentTarget.checked)} className="mt-0.5"/>
+        <span><strong>Smart Ink</strong> · straighten likely lines and clean up circles/rectangles. Unclear strokes stay freehand.</span>
+      </label>}
+      {drawMode && drawTool === 'freehand' && smartInk && <label className="ml-9 flex items-start gap-2 text-[11px] leading-4 text-slate-300">
+        <input type="checkbox" checked={letterRecognition} disabled={active} onChange={event => setLetterRecognition(event.currentTarget.checked)} className="mt-0.5"/>
+        <span><strong>Correct letters A–Z</strong> · local best-match across the uppercase alphabet. Draw each letter in one continuous pinch stroke; only confident matches become clean text, and other strokes remain ink. This is not cursive or multi-stroke recognition.</span>
+      </label>}
       {drawMode && <label className="ml-5 block space-y-1 text-[11px] text-slate-400" htmlFor="page-pen-pinch-sensitivity">
         <span>Pinch sensitivity · increase if pen-down misses; decrease if it triggers too easily</span>
         <input id="page-pen-pinch-sensitivity" type="range" min="0.30" max="0.58" step="0.01" value={pinchPressRatio} disabled={active} onChange={event => setPinchPressRatio(event.currentTarget.valueAsNumber)} className="block w-full accent-cyan-300" aria-valuetext={`${Math.round((pinchPressRatio - 0.30) / 0.28 * 100)} percent sensitive`}/>
