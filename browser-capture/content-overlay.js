@@ -1,7 +1,7 @@
 (() => {
   if (globalThis.__mindVaultPageOverlayInstalled) return;
   globalThis.__mindVaultPageOverlayInstalled = true;
-  const OVERLAY_PROTOCOL_VERSION = '1.7.0';
+  const OVERLAY_PROTOCOL_VERSION = '1.8.0';
   const SELECTABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
   let cursor = null;
   let pageToolBadge = null;
@@ -10,6 +10,8 @@
   let selectionEnabled = true;
   let drawEnabled = false;
   let drawingTool = 'freehand';
+  let drawingColor = '#41e5dc';
+  let drawingWidth = 4;
   let circleSearchEnabled = false;
   let drawing = false;
   let previousStrokePoint = null;
@@ -236,8 +238,9 @@
       linePreviewContext?.scale(scale, scale);
       for (const context of [drawingContext, linePreviewContext]) {
         if (!context) continue;
-        context.strokeStyle = '#41e5dc';
-        context.lineWidth = 4;
+        context.strokeStyle = drawingColor;
+        context.fillStyle = drawingColor;
+        context.lineWidth = drawingWidth;
         context.lineCap = 'round';
         context.lineJoin = 'round';
         context.shadowColor = '#22d3ee';
@@ -257,14 +260,11 @@
     if (!drawEnabled || !drawing || !point || effectRoot) { previousStrokePoint = null; return; }
     ensureDrawingCanvas();
     const next = { x: point.x * innerWidth, y: point.y * innerHeight };
-    if (drawingTool === 'line') {
+    if (drawingTool !== 'freehand') {
       lineEndPoint = next;
       if (lineStartPoint && linePreviewContext) {
         linePreviewContext.clearRect(0, 0, innerWidth, innerHeight);
-        linePreviewContext.beginPath();
-        linePreviewContext.moveTo(lineStartPoint.x, lineStartPoint.y);
-        linePreviewContext.lineTo(next.x, next.y);
-        linePreviewContext.stroke();
+        drawShape(linePreviewContext, drawingTool, lineStartPoint, next);
       }
       previousStrokePoint = null;
       return;
@@ -277,6 +277,29 @@
       drawingContext.stroke();
     }
     previousStrokePoint = next;
+  }
+
+  function drawShape(context, shape, start, end) {
+    const left = Math.min(start.x, end.x);
+    const top = Math.min(start.y, end.y);
+    const width = Math.abs(end.x - start.x);
+    const height = Math.abs(end.y - start.y);
+    context.beginPath();
+    if (shape === 'rectangle') context.rect(left, top, width, height);
+    else if (shape === 'ellipse') context.ellipse((start.x + end.x) / 2, (start.y + end.y) / 2, Math.max(1, width / 2), Math.max(1, height / 2), 0, 0, Math.PI * 2);
+    else {
+      context.moveTo(start.x, start.y);
+      context.lineTo(end.x, end.y);
+      if (shape === 'arrow') {
+        const angle = Math.atan2(end.y - start.y, end.x - start.x);
+        const head = Math.min(22, Math.max(10, Math.hypot(end.x - start.x, end.y - start.y) * 0.22));
+        context.moveTo(end.x, end.y);
+        context.lineTo(end.x - head * Math.cos(angle - Math.PI / 6), end.y - head * Math.sin(angle - Math.PI / 6));
+        context.moveTo(end.x, end.y);
+        context.lineTo(end.x - head * Math.cos(angle + Math.PI / 6), end.y - head * Math.sin(angle + Math.PI / 6));
+      }
+    }
+    context.stroke();
   }
 
   function wordAtPoint(normalizedPoint) {
@@ -363,7 +386,16 @@
       mode = message.mode === 'face' ? 'face' : 'hand';
       selectionEnabled = message.selectionEnabled === true;
       drawEnabled = message.drawEnabled === true;
-      drawingTool = message.drawTool === 'line' ? 'line' : 'freehand';
+      drawingTool = ['line', 'rectangle', 'ellipse', 'arrow'].includes(message.drawTool) ? message.drawTool : 'freehand';
+      drawingColor = ['#41e5dc', '#ffd166', '#ff6b8a', '#ffffff'].includes(message.drawColor) ? message.drawColor : '#41e5dc';
+      drawingWidth = Number.isFinite(message.drawWidth) ? Math.min(10, Math.max(2, message.drawWidth)) : 4;
+      if (drawingContext && linePreviewContext) {
+        drawingContext.strokeStyle = drawingColor;
+        drawingContext.fillStyle = drawingColor;
+        drawingContext.lineWidth = drawingWidth;
+        linePreviewContext.strokeStyle = drawingColor;
+        linePreviewContext.lineWidth = drawingWidth;
+      }
       circleSearchEnabled = message.circleSearchEnabled === true;
       ensureCursor();
       updatePageToolLayer();
@@ -406,26 +438,23 @@
     }
     if (message.type === 'MV_DRAW_STATE') {
       const nextDrawing = drawEnabled && message.active === true;
-      const nextTool = message.tool === 'line' ? 'line' : drawingTool;
+      const nextTool = ['line', 'rectangle', 'ellipse', 'arrow'].includes(message.tool) ? message.tool : drawingTool;
       if (!drawing && nextDrawing) {
         drawingTool = nextTool;
         ensureDrawingCanvas();
         const start = point ? { x: point.x * innerWidth, y: point.y * innerHeight } : null;
-        lineStartPoint = drawingTool === 'line' ? start : null;
+        lineStartPoint = drawingTool !== 'freehand' ? start : null;
         lineEndPoint = lineStartPoint;
         previousStrokePoint = drawingTool === 'freehand' ? start : null;
         if (drawingTool === 'freehand' && start && drawingContext) {
           drawingContext.beginPath();
           drawingContext.arc(start.x, start.y, 2, 0, Math.PI * 2);
-          drawingContext.fillStyle = '#41e5dc';
+          drawingContext.fillStyle = drawingColor;
           drawingContext.fill();
         }
       } else if (drawing && !nextDrawing) {
-        if (drawingTool === 'line' && lineStartPoint && lineEndPoint && drawingContext) {
-          drawingContext.beginPath();
-          drawingContext.moveTo(lineStartPoint.x, lineStartPoint.y);
-          drawingContext.lineTo(lineEndPoint.x, lineEndPoint.y);
-          drawingContext.stroke();
+        if (drawingTool !== 'freehand' && lineStartPoint && lineEndPoint && drawingContext) {
+          drawShape(drawingContext, drawingTool, lineStartPoint, lineEndPoint);
         }
         linePreviewContext?.clearRect(0, 0, innerWidth, innerHeight);
         lineStartPoint = null;
