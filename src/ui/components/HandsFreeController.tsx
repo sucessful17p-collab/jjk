@@ -1,6 +1,6 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import type { FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
-import { adjustGestureZoom, calculateHandScrollDelta, isClosedCirclePath, isPinchGesture, mapHandPosition, OneEuroFilter, mapHeadPosition, scrollAtPoint, type Point2D } from '../../accessibility/headPointerMath';
+import { adjustGestureZoom, calculateHandScrollDelta, isClosedCirclePath, isPinchGestureWithHysteresis, mapHandPosition, OneEuroFilter, mapHeadPosition, scrollAtPoint, type Point2D } from '../../accessibility/headPointerMath';
 import { isAndroidNative } from '../../platform/nativeAI';
 import { HandsFreeOverlay } from '../../platform/handsFreeOverlay';
 import { faceSignature, faceSignaturesMatch } from '../../accessibility/faceGate';
@@ -37,6 +37,7 @@ interface Props {
   onExternalPinchState?: (pinching: boolean) => void;
   circleSearchEnabled?: boolean;
   onExternalCircle?: (center: Point2D) => void;
+  pinchPressRatio?: number;
   focusAwayReminderEnabled?: boolean;
   onFocusAwayAlert?: () => void;
   onFirewallJutsuTrigger?: () => void;
@@ -73,7 +74,7 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onExternalPinchState, circleSearchEnabled = false, onExternalCircle, focusAwayReminderEnabled = false, onFocusAwayAlert, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, onOpenGeminiTrigger, focusCoachEnabled = false, onFocusAlert, captureFaceForDomain = true, faceGateEnabled = false, faceTemplate = null }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onExternalPinchState, circleSearchEnabled = false, onExternalCircle, pinchPressRatio = 0.42, focusAwayReminderEnabled = false, onFocusAwayAlert, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, onOpenGeminiTrigger, focusCoachEnabled = false, onFocusAlert, captureFaceForDomain = true, faceGateEnabled = false, faceTemplate = null }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
@@ -627,12 +628,17 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             }
 
             const mapped = mapHandPosition({ x: indexTip.x, y: indexTip.y }, window.innerWidth, window.innerHeight);
-            const normalizedPoint = { x: 1 - indexTip.x, y: indexTip.y };
-            onExternalPointerMove?.(normalizedPoint);
             const point = {
               x: filterXRef.current.filter(mapped.x, now),
               y: filterYRef.current.filter(mapped.y, now),
             };
+            // Use the filtered point for the page overlay too; raw landmarks
+            // made ink and circle paths much shakier than the visible cursor.
+            const normalizedPoint = {
+              x: point.x / Math.max(1, window.innerWidth),
+              y: point.y / Math.max(1, window.innerHeight),
+            };
+            onExternalPointerMove?.(normalizedPoint);
             if (cursorRef.current) {
               cursorRef.current.style.display = 'block';
               cursorRef.current.style.transform = `translate3d(${point.x}px, ${point.y}px, 0)`;
@@ -694,7 +700,15 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               }
             } else circleSearchPathRef.current = [];
 
-            const pinching = isPinchGesture({ x: thumbTip.x, y: thumbTip.y }, { x: indexTip.x, y: indexTip.y });
+            const palmWidth = Math.hypot(landmarks[5].x - landmarks[17].x, landmarks[5].y - landmarks[17].y);
+            const pinching = isPinchGestureWithHysteresis(
+              { x: thumbTip.x, y: thumbTip.y },
+              { x: indexTip.x, y: indexTip.y },
+              palmWidth,
+              pinchActiveRef.current,
+              pinchPressRatio,
+              Math.min(0.82, pinchPressRatio + 0.2),
+            );
             if (pinching !== pinchActiveRef.current) onExternalPinchState?.(pinching);
             if (pinching && !pinchActiveRef.current && dwellEnabled) {
               if (onExternalSelect) {

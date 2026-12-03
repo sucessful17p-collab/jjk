@@ -18,7 +18,7 @@ interface ChromeApi {
   runtime: { getURL(path: string): string };
 }
 const chromeApi = (globalThis as typeof globalThis & { chrome?: ChromeApi }).chrome;
-const PAGE_LAYER_PROTOCOL_VERSION = '1.6.0';
+const PAGE_LAYER_PROTOCOL_VERSION = '1.7.0';
 
 const SidePanel: React.FC = () => {
   const controller = useRef<HandsFreeControllerHandle>(null);
@@ -32,6 +32,8 @@ const SidePanel: React.FC = () => {
   const [handsAwayBeepEnabled, setHandsAwayBeepEnabled] = useState(false);
   const [focusCoachAlert, setFocusCoachAlert] = useState('');
   const [drawMode, setDrawMode] = useState(false);
+  const [drawTool, setDrawTool] = useState<'freehand' | 'line'>('freehand');
+  const [pinchPressRatio, setPinchPressRatio] = useState(0.42);
   const [circleSearchEnabled, setCircleSearchEnabled] = useState(false);
   const [searchWord, setSearchWord] = useState('');
   const [status, setStatus] = useState('Connect this tab, then start the camera. Video is processed locally.');
@@ -101,7 +103,7 @@ const SidePanel: React.FC = () => {
       await chromeApi.scripting.insertCSS({ target: { tabId: tab.id }, files: ['content-overlay.css'] });
       await chromeApi.scripting.executeScript({ target: { tabId: tab.id }, files: ['content-overlay.js'] });
       targetTab.current = tab.id;
-      const response = await chromeApi.tabs.sendMessage(tab.id, { type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, circleSearchEnabled });
+      const response = await chromeApi.tabs.sendMessage(tab.id, { type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, drawTool, circleSearchEnabled });
       if (!response || typeof response !== 'object' || !('ready' in response) || response.ready !== true || !('protocolVersion' in response) || response.protocolVersion !== PAGE_LAYER_PROTOCOL_VERSION) {
         targetTab.current = null;
         setConnected(false);
@@ -115,7 +117,7 @@ const SidePanel: React.FC = () => {
       targetTab.current = null;
       setStatus('The page layer did not respond. Reload a regular website and reconnect; Chrome blocks extension layers on chrome://, the Web Store, and some PDFs.');
     }
-  }, [mode, selectionEnabled, drawMode, circleSearchEnabled]);
+  }, [mode, selectionEnabled, drawMode, drawTool, circleSearchEnabled]);
 
   useEffect(() => {
     if (autoConnectAttempted.current) return;
@@ -139,8 +141,8 @@ const SidePanel: React.FC = () => {
   }, [active, focusCoachEnabled, notifyTabChange]);
 
   useEffect(() => {
-    if (connected) send({ type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, circleSearchEnabled });
-  }, [connected, mode, selectionEnabled, drawMode, circleSearchEnabled, send]);
+    if (connected) send({ type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, drawTool, circleSearchEnabled });
+  }, [connected, mode, selectionEnabled, drawMode, drawTool, circleSearchEnabled, send]);
 
   useEffect(() => () => {
     if (targetTab.current && chromeApi) void chromeApi.tabs.sendMessage(targetTab.current, { type: 'MV_STOP' }).catch(() => {});
@@ -156,10 +158,12 @@ const SidePanel: React.FC = () => {
   const updateDrawState = useCallback((pinching: boolean) => {
     if (drawMode && drawingPinchRef.current !== pinching) {
       drawingPinchRef.current = pinching;
-      void send({ type: 'MV_DRAW_STATE', active: pinching });
-      setStatus(pinching ? 'Drawing layer: pen down. Move your index finger to write.' : 'Drawing layer: pen lifted. Pinch and move to continue.');
+      void send({ type: 'MV_DRAW_STATE', active: pinching, tool: drawTool });
+      setStatus(pinching
+        ? (drawTool === 'line' ? 'Line tool: pen down. Move to the endpoint, then release to place the line.' : 'Pen down. Move your index finger to write.')
+        : 'Pen lifted. Pinch and move to continue.');
     }
-  }, [drawMode, send]);
+  }, [drawMode, drawTool, send]);
   const searchWordAtCircle = useCallback(async (point: { x: number; y: number }) => {
     const tabId = targetTab.current;
     if (!tabId || !chromeApi) return;
@@ -280,7 +284,16 @@ const SidePanel: React.FC = () => {
     {mode === 'hand' && <section className="space-y-2 rounded-xl border border-midnight-700 bg-midnight-900 p-3" aria-labelledby="page-tools-title">
       <h2 id="page-tools-title" className="text-sm font-semibold text-slate-100">Hand pointer page tools</h2>
       <label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={drawMode} disabled={active} onChange={event => { setDrawMode(event.target.checked); if (event.target.checked) setCircleSearchEnabled(false); setSearchWord(''); }}/><span>Write on page · pinch and drag</span></label>
-      <p className="pl-5 text-[11px] leading-4 text-slate-500">Selecting this opens a transparent drawing layer on the connected page. Start the camera, pinch to put the pen down, then move your hand; release to lift the pen. Strokes are smoothed and Clear removes them.</p>
+      <p className="pl-5 text-[11px] leading-4 text-slate-500">Selecting this opens a transparent layer on the connected page. Start the camera, pinch to put the pen down, then move; release to lift it. Filtered cursor coordinates keep ink aligned with the pointer.</p>
+      {drawMode && <fieldset className="ml-5 flex flex-wrap gap-3 text-xs text-slate-300" aria-label="Drawing tool">
+        <label className="flex items-center gap-1.5"><input type="radio" name="drawing-tool" checked={drawTool === 'freehand'} disabled={active} onChange={() => setDrawTool('freehand')}/> Freehand</label>
+        <label className="flex items-center gap-1.5"><input type="radio" name="drawing-tool" checked={drawTool === 'line'} disabled={active} onChange={() => setDrawTool('line')}/> Straight line</label>
+      </fieldset>}
+      {drawMode && drawTool === 'line' && <p className="pl-5 text-[11px] leading-4 text-slate-500">Pinch at the line start, move your hand horizontally or diagonally, then release to place one clean straight line.</p>}
+      {drawMode && <label className="ml-5 block space-y-1 text-[11px] text-slate-400" htmlFor="page-pen-pinch-sensitivity">
+        <span>Pinch sensitivity · increase if pen-down misses; decrease if it triggers too easily</span>
+        <input id="page-pen-pinch-sensitivity" type="range" min="0.30" max="0.58" step="0.01" value={pinchPressRatio} disabled={active} onChange={event => setPinchPressRatio(event.currentTarget.valueAsNumber)} className="block w-full accent-cyan-300" aria-valuetext={`${Math.round((pinchPressRatio - 0.30) / 0.28 * 100)} percent sensitive`}/>
+      </label>}
       {drawMode && <button type="button" disabled={!connected} onClick={() => void send({ type: 'MV_DRAW_CLEAR' })} className="rounded-lg border border-midnight-700 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-electric">Clear page drawing</button>}
       <label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={circleSearchEnabled} disabled={active} onChange={event => { setCircleSearchEnabled(event.target.checked); if (event.target.checked) setDrawMode(false); setSearchWord(''); }}/><span>Circle a word to find it on Google</span></label>
       <p className="pl-5 text-[11px] leading-4 text-slate-500">A dashed ring follows your pointer on the connected page. Trace a full loop around one ordinary webpage text word with your index finger and return close to where you started. The detector tolerates some unevenness; it reads the single text word under the loop’s center and waits for your confirmation before opening Google. Text inside images, canvas, or some custom viewers cannot be read.</p>
@@ -318,6 +331,7 @@ const SidePanel: React.FC = () => {
       onExternalPinchState={updateDrawState}
       circleSearchEnabled={mode === 'hand' && circleSearchEnabled}
       onExternalCircle={searchWordAtCircle}
+      pinchPressRatio={pinchPressRatio}
       captureFaceForDomain={false}/>
   </main>;
 };

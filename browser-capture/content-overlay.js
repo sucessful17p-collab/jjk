@@ -1,7 +1,7 @@
 (() => {
   if (globalThis.__mindVaultPageOverlayInstalled) return;
   globalThis.__mindVaultPageOverlayInstalled = true;
-  const OVERLAY_PROTOCOL_VERSION = '1.6.0';
+  const OVERLAY_PROTOCOL_VERSION = '1.7.0';
   const SELECTABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
   let cursor = null;
   let pageToolBadge = null;
@@ -9,11 +9,16 @@
   let mode = 'hand';
   let selectionEnabled = true;
   let drawEnabled = false;
+  let drawingTool = 'freehand';
   let circleSearchEnabled = false;
   let drawing = false;
   let previousStrokePoint = null;
+  let lineStartPoint = null;
+  let lineEndPoint = null;
   let drawingCanvas = null;
   let drawingContext = null;
+  let linePreviewCanvas = null;
+  let linePreviewContext = null;
   let drawingResizeHandler = null;
   let target = null;
   let dwellSince = 0;
@@ -197,7 +202,9 @@
       });
       (document.documentElement || document.body).append(pageToolBadge);
     }
-    pageToolBadge.textContent = drawEnabled ? 'MINDVAULT DRAW LAYER · pinch and move' : 'CIRCLE GUIDE · trace around one word';
+    pageToolBadge.textContent = drawEnabled
+      ? (drawingTool === 'line' ? 'MINDVAULT LINE TOOL · pinch, move, release' : 'MINDVAULT PEN · pinch and move')
+      : 'CIRCLE GUIDE · trace around one word';
     if (drawEnabled) ensureDrawingCanvas();
     if (cursor) {
       if (circleSearchEnabled) cursor.dataset.circleGuide = 'true';
@@ -208,19 +215,38 @@
   function ensureDrawingCanvas() {
     if (drawingCanvas?.isConnected) return drawingCanvas;
     drawingCanvas = document.createElement('canvas');
+    linePreviewCanvas = document.createElement('canvas');
     drawingCanvas.id = 'mindvault-handwriting-layer';
+    linePreviewCanvas.id = 'mindvault-line-preview-layer';
     drawingCanvas.setAttribute('aria-hidden', 'true');
+    linePreviewCanvas.setAttribute('aria-hidden', 'true');
     Object.assign(drawingCanvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', zIndex: '2147483646', pointerEvents: 'none' });
+    Object.assign(linePreviewCanvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', zIndex: '2147483646', pointerEvents: 'none' });
     const resize = () => {
       if (!drawingCanvas) return;
       const scale = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
-      drawingCanvas.width = Math.round(innerWidth * scale);
-      drawingCanvas.height = Math.round(innerHeight * scale);
+      for (const canvas of [drawingCanvas, linePreviewCanvas]) {
+        if (!canvas) continue;
+        canvas.width = Math.round(innerWidth * scale);
+        canvas.height = Math.round(innerHeight * scale);
+      }
       drawingContext = drawingCanvas.getContext('2d');
+      linePreviewContext = linePreviewCanvas.getContext('2d');
       drawingContext?.scale(scale, scale);
-      if (drawingContext) { drawingContext.strokeStyle = '#41e5dc'; drawingContext.lineWidth = 4; drawingContext.lineCap = 'round'; drawingContext.lineJoin = 'round'; drawingContext.shadowColor = '#22d3ee'; drawingContext.shadowBlur = 7; }
+      linePreviewContext?.scale(scale, scale);
+      for (const context of [drawingContext, linePreviewContext]) {
+        if (!context) continue;
+        context.strokeStyle = '#41e5dc';
+        context.lineWidth = 4;
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+        context.shadowColor = '#22d3ee';
+        context.shadowBlur = 7;
+      }
+      linePreviewContext?.setLineDash([9, 7]);
     };
     (document.documentElement || document.body).append(drawingCanvas);
+    (document.documentElement || document.body).append(linePreviewCanvas);
     resize();
     drawingResizeHandler = resize;
     window.addEventListener('resize', resize);
@@ -230,12 +256,24 @@
   function drawToPointer() {
     if (!drawEnabled || !drawing || !point || effectRoot) { previousStrokePoint = null; return; }
     ensureDrawingCanvas();
-    if (!drawingContext) return;
     const next = { x: point.x * innerWidth, y: point.y * innerHeight };
+    if (drawingTool === 'line') {
+      lineEndPoint = next;
+      if (lineStartPoint && linePreviewContext) {
+        linePreviewContext.clearRect(0, 0, innerWidth, innerHeight);
+        linePreviewContext.beginPath();
+        linePreviewContext.moveTo(lineStartPoint.x, lineStartPoint.y);
+        linePreviewContext.lineTo(next.x, next.y);
+        linePreviewContext.stroke();
+      }
+      previousStrokePoint = null;
+      return;
+    }
+    if (!drawingContext) return;
     if (previousStrokePoint) {
       drawingContext.beginPath();
       drawingContext.moveTo(previousStrokePoint.x, previousStrokePoint.y);
-      drawingContext.quadraticCurveTo(previousStrokePoint.x, previousStrokePoint.y, next.x, next.y);
+      drawingContext.lineTo(next.x, next.y);
       drawingContext.stroke();
     }
     previousStrokePoint = next;
@@ -325,6 +363,7 @@
       mode = message.mode === 'face' ? 'face' : 'hand';
       selectionEnabled = message.selectionEnabled === true;
       drawEnabled = message.drawEnabled === true;
+      drawingTool = message.drawTool === 'line' ? 'line' : 'freehand';
       circleSearchEnabled = message.circleSearchEnabled === true;
       ensureCursor();
       updatePageToolLayer();
@@ -340,6 +379,9 @@
         if (cursor) cursor.style.display = 'none';
         drawing = false;
         previousStrokePoint = null;
+        lineStartPoint = null;
+        lineEndPoint = null;
+        linePreviewContext?.clearRect(0, 0, innerWidth, innerHeight);
         clearDwell();
         return false;
       }
@@ -363,13 +405,39 @@
       return false;
     }
     if (message.type === 'MV_DRAW_STATE') {
-      drawing = drawEnabled && message.active === true;
-      previousStrokePoint = null;
-      if (drawing) ensureDrawingCanvas();
+      const nextDrawing = drawEnabled && message.active === true;
+      const nextTool = message.tool === 'line' ? 'line' : drawingTool;
+      if (!drawing && nextDrawing) {
+        drawingTool = nextTool;
+        ensureDrawingCanvas();
+        const start = point ? { x: point.x * innerWidth, y: point.y * innerHeight } : null;
+        lineStartPoint = drawingTool === 'line' ? start : null;
+        lineEndPoint = lineStartPoint;
+        previousStrokePoint = drawingTool === 'freehand' ? start : null;
+        if (drawingTool === 'freehand' && start && drawingContext) {
+          drawingContext.beginPath();
+          drawingContext.arc(start.x, start.y, 2, 0, Math.PI * 2);
+          drawingContext.fillStyle = '#41e5dc';
+          drawingContext.fill();
+        }
+      } else if (drawing && !nextDrawing) {
+        if (drawingTool === 'line' && lineStartPoint && lineEndPoint && drawingContext) {
+          drawingContext.beginPath();
+          drawingContext.moveTo(lineStartPoint.x, lineStartPoint.y);
+          drawingContext.lineTo(lineEndPoint.x, lineEndPoint.y);
+          drawingContext.stroke();
+        }
+        linePreviewContext?.clearRect(0, 0, innerWidth, innerHeight);
+        lineStartPoint = null;
+        lineEndPoint = null;
+        previousStrokePoint = null;
+      }
+      drawing = nextDrawing;
       return false;
     }
     if (message.type === 'MV_DRAW_CLEAR') {
       drawingContext?.clearRect(0, 0, innerWidth, innerHeight);
+      linePreviewContext?.clearRect(0, 0, innerWidth, innerHeight);
       return false;
     }
     if (message.type === 'MV_SEARCH_WORD') {
@@ -384,6 +452,8 @@
       point = null;
       drawing = false;
       previousStrokePoint = null;
+      lineStartPoint = null;
+      lineEndPoint = null;
       clearDwell();
       if (dwellFrame) cancelAnimationFrame(dwellFrame);
       dwellFrame = 0;
@@ -392,10 +462,15 @@
       pageToolBadge?.remove();
       pageToolBadge = null;
       drawingCanvas?.remove();
+      linePreviewCanvas?.remove();
       if (drawingResizeHandler) window.removeEventListener('resize', drawingResizeHandler);
       drawingResizeHandler = null;
       drawingCanvas = null;
       drawingContext = null;
+      linePreviewCanvas = null;
+      linePreviewContext = null;
+      lineStartPoint = null;
+      lineEndPoint = null;
       clearEffect();
       return false;
     }

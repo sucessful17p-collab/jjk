@@ -47,6 +47,20 @@ export function isPinchGesture(thumbTip: Point2D, indexTip: Point2D, threshold =
   return Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y) < threshold;
 }
 
+/** Scale-aware pinch gate with separate press/release ratios to prevent chatter. */
+export function isPinchGestureWithHysteresis(
+  thumbTip: Point2D,
+  indexTip: Point2D,
+  palmWidth: number,
+  wasPinching: boolean,
+  pressRatio = 0.42,
+  releaseRatio = Math.min(0.82, pressRatio + 0.2),
+): boolean {
+  if (!Number.isFinite(palmWidth) || palmWidth < 0.025) return false;
+  const ratio = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y) / palmWidth;
+  return ratio < (wasPinching ? releaseRatio : pressRatio);
+}
+
 /** Converts an upward hand swipe into increasing document scroll, like touch scrolling. */
 export function calculateHandScrollDelta(previousY: number, currentY: number, viewportHeight: number, sensitivity = 2.6): number {
   const raw = (previousY - currentY) * viewportHeight * sensitivity;
