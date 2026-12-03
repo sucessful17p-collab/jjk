@@ -1,5 +1,29 @@
 export interface Point2D { x: number; y: number }
 
+/** Detect a deliberate closed circle in a short normalized pointer path. */
+export function isClosedCirclePath(points: readonly Point2D[]): boolean {
+  if (points.length < 12) return false;
+  const start = points[0]!;
+  const end = points[points.length - 1]!;
+  const center = points.reduce((sum, point) => ({ x: sum.x + point.x / points.length, y: sum.y + point.y / points.length }), { x: 0, y: 0 });
+  const radii = points.map(point => Math.hypot(point.x - center.x, point.y - center.y));
+  const radius = radii.reduce((sum, value) => sum + value, 0) / radii.length;
+  if (radius < 0.02 || radius > 0.16 || Math.hypot(start.x - end.x, start.y - end.y) > radius * 0.9) return false;
+  const radialError = Math.sqrt(radii.reduce((sum, value) => sum + (value - radius) ** 2, 0) / radii.length) / radius;
+  if (radialError > 0.48) return false;
+  let rotation = 0;
+  for (let index = 1; index < points.length; index++) {
+    const previous = Math.atan2(points[index - 1]!.y - center.y, points[index - 1]!.x - center.x);
+    const current = Math.atan2(points[index]!.y - center.y, points[index]!.x - center.x);
+    let delta = current - previous;
+    if (delta > Math.PI) delta -= Math.PI * 2;
+    if (delta < -Math.PI) delta += Math.PI * 2;
+    if (Math.abs(delta) > 1.35) return false;
+    rotation += delta;
+  }
+  return Math.abs(rotation) >= Math.PI * 1.5;
+}
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /** Maps normalized nose movement around a neutral calibration point into the viewport. */

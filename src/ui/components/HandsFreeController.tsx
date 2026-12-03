@@ -1,6 +1,6 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import type { FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
-import { adjustGestureZoom, calculateHandScrollDelta, isPinchGesture, mapHandPosition, OneEuroFilter, mapHeadPosition, scrollAtPoint, type Point2D } from '../../accessibility/headPointerMath';
+import { adjustGestureZoom, calculateHandScrollDelta, isClosedCirclePath, isPinchGesture, mapHandPosition, OneEuroFilter, mapHeadPosition, scrollAtPoint, type Point2D } from '../../accessibility/headPointerMath';
 import { isAndroidNative } from '../../platform/nativeAI';
 import { HandsFreeOverlay } from '../../platform/handsFreeOverlay';
 import { faceSignature, faceSignaturesMatch } from '../../accessibility/faceGate';
@@ -34,6 +34,11 @@ interface Props {
   onExternalPointerMove?: (point: Point2D | null) => void;
   onExternalScroll?: (normalizedDelta: number) => void;
   onExternalSelect?: () => void;
+  onExternalPinchState?: (pinching: boolean) => void;
+  circleSearchEnabled?: boolean;
+  onExternalCircle?: (center: Point2D) => void;
+  focusAwayReminderEnabled?: boolean;
+  onFocusAwayAlert?: () => void;
   onFirewallJutsuTrigger?: () => void;
   onDomainExpansionTrigger?: (capture: FaceEffectCapture | null) => void;
   onKamehamehaTrigger?: () => void;
@@ -68,7 +73,7 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, onOpenGeminiTrigger, focusCoachEnabled = false, onFocusAlert, captureFaceForDomain = true, faceGateEnabled = false, faceTemplate = null }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onExternalPinchState, circleSearchEnabled = false, onExternalCircle, focusAwayReminderEnabled = false, onFocusAwayAlert, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, onOpenGeminiTrigger, focusCoachEnabled = false, onFocusAlert, captureFaceForDomain = true, faceGateEnabled = false, faceTemplate = null }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
@@ -122,6 +127,10 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const bajrangTriggeredRef = useRef(false);
   const bajrangArmedRef = useRef(false);
   const previousGestureWristRef = useRef<Point2D | null>(null);
+  const circleSearchPathRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
+  const circleSearchCooldownRef = useRef(0);
+  const handsMissingSinceRef = useRef<number | null>(null);
+  const lastHandsAwayAlertRef = useRef(0);
 
   useEffect(() => { zoomScaleRef.current = zoomScale; }, [zoomScale]);
   useEffect(() => { scrollSensitivityRef.current = scrollSensitivity; }, [scrollSensitivity]);
@@ -231,6 +240,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     runningRef.current = false;
     onActiveChange(false);
     onExternalPointerMove?.(null);
+    onExternalPinchState?.(false);
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
     detectorRef.current?.close();
@@ -566,12 +576,20 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             const indexTip = landmarks?.[8];
             const thumbTip = landmarks?.[4];
             if (!indexTip || !thumbTip) {
+              handsMissingSinceRef.current ??= now;
+              if (focusAwayReminderEnabled && now - handsMissingSinceRef.current >= 8000 && (lastHandsAwayAlertRef.current === 0 || now - lastHandsAwayAlertRef.current >= 45000)) {
+                lastHandsAwayAlertRef.current = now;
+                onFocusAwayAlert?.();
+              }
               setStatus('No hand detected. Keep one hand visible and adjust lighting or camera position.');
+              onExternalPinchState?.(false);
               pinchActiveRef.current = false;
+              circleSearchPathRef.current = [];
               onExternalPointerMove?.(null);
               if (cursorRef.current) cursorRef.current.style.display = 'none';
               return;
             }
+            handsMissingSinceRef.current = null;
 
             const secondIndexTip = result.landmarks[1]?.[8];
             if (zoomEnabled && secondIndexTip) {
@@ -601,7 +619,20 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             }
 
             const mapped = mapHandPosition({ x: indexTip.x, y: indexTip.y }, window.innerWidth, window.innerHeight);
-            onExternalPointerMove?.({ x: 1 - indexTip.x, y: indexTip.y });
+            const normalizedPoint = { x: 1 - indexTip.x, y: indexTip.y };
+            onExternalPointerMove?.(normalizedPoint);
+            if (circleSearchEnabled && onExternalCircle && now >= circleSearchCooldownRef.current) {
+              const path = circleSearchPathRef.current;
+              path.push({ ...normalizedPoint, t: now });
+              while (path.length && now - path[0]!.t > 2200) path.shift();
+              if (path.length >= 12 && isClosedCirclePath(path)) {
+                const center = path.reduce((sum, p) => ({ x: sum.x + p.x / path.length, y: sum.y + p.y / path.length }), { x: 0, y: 0 });
+                circleSearchPathRef.current = [];
+                circleSearchCooldownRef.current = now + 2500;
+                setStatus('Circle gesture recognized. Review the word under the circle before searching.');
+                onExternalCircle(center);
+              }
+            } else circleSearchPathRef.current = [];
             const point = {
               x: filterXRef.current.filter(mapped.x, now),
               y: filterYRef.current.filter(mapped.y, now),
@@ -641,6 +672,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               }
               previousScrollYRef.current = scrollY;
               scrollActiveRef.current = true;
+              onExternalPinchState?.(false);
               pinchActiveRef.current = false;
               setStatus('Two-finger scroll active. Move your raised fingers up or down to scroll.');
               return;
@@ -652,17 +684,20 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             }
 
             const pinching = isPinchGesture({ x: thumbTip.x, y: thumbTip.y }, { x: indexTip.x, y: indexTip.y });
+            if (pinching !== pinchActiveRef.current) onExternalPinchState?.(pinching);
             if (pinching && !pinchActiveRef.current && dwellEnabled) {
               if (onExternalSelect) {
                 onExternalSelect();
               } else if (isAndroidNative()) {
                 HandsFreeOverlay.dispatchClick({ x: point.x, y: point.y }).catch(() => {});
               }
-              const target = document.elementFromPoint(point.x, point.y)?.closest(FOCUSABLE) || null;
-              if (target && !target.closest('[data-head-pointer-ignore="true"]')) {
-                if (target instanceof HTMLElement) target.click();
-                const label = (target.getAttribute('aria-label') || target.textContent || 'control').trim().replace(/\s+/g, ' ').slice(0, 48);
-                setStatus(`Pinch selected ${label}. Release before selecting again.`);
+              if (!onExternalSelect) {
+                const target = document.elementFromPoint(point.x, point.y)?.closest(FOCUSABLE) || null;
+                if (target && !target.closest('[data-head-pointer-ignore="true"]')) {
+                  if (target instanceof HTMLElement) target.click();
+                  const label = (target.getAttribute('aria-label') || target.textContent || 'control').trim().replace(/\s+/g, ' ').slice(0, 48);
+                  setStatus(`Pinch selected ${label}. Release before selecting again.`);
+                }
               }
             }
             pinchActiveRef.current = pinching;

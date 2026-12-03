@@ -15,6 +15,14 @@
   border-color: #fde68a !important;
   box-shadow: 0 0 0 5px rgb(245 158 11 / 35%), 0 0 24px rgb(245 158 11 / 80%) !important;
 }
+#mindvault-access-pointer[data-circle-guide="true"] {
+  width: 52px !important;
+  height: 52px !important;
+  border-style: dashed !important;
+  border-color: #f6c177 !important;
+  background: rgb(246 193 119 / 12%) !important;
+  box-shadow: 0 0 0 5px rgb(246 193 119 / 12%), 0 0 24px rgb(246 193 119 / 52%) !important;
+}
 
 /* Scoped, decorative gesture effects on the connected web page. */
 #mindvault-gesture-effect { position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483000!important;overflow:hidden!important;color:#f5fbff!important;font-family:system-ui,sans-serif!important;isolation:isolate!important;pointer-events:none!important }

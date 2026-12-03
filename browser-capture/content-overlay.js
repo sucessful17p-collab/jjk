@@ -3,9 +3,17 @@
   globalThis.__mindVaultPageOverlayInstalled = true;
   const SELECTABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [role="button"], [tabindex]:not([tabindex="-1"])';
   let cursor = null;
+  let pageToolBadge = null;
   let point = null;
   let mode = 'hand';
   let selectionEnabled = true;
+  let drawEnabled = false;
+  let circleSearchEnabled = false;
+  let drawing = false;
+  let previousStrokePoint = null;
+  let drawingCanvas = null;
+  let drawingContext = null;
+  let drawingResizeHandler = null;
   let target = null;
   let dwellSince = 0;
   let dwellFrame = 0;
@@ -169,6 +177,86 @@
     return cursor;
   }
 
+  function updatePageToolLayer() {
+    if (!drawEnabled && !circleSearchEnabled) {
+      pageToolBadge?.remove();
+      pageToolBadge = null;
+      if (cursor) delete cursor.dataset.circleGuide;
+      return;
+    }
+    if (!pageToolBadge?.isConnected) {
+      pageToolBadge = document.createElement('div');
+      pageToolBadge.id = 'mindvault-page-tool-badge';
+      pageToolBadge.setAttribute('aria-hidden', 'true');
+      Object.assign(pageToolBadge.style, {
+        position: 'fixed', top: '12px', right: '12px', zIndex: '2147483646',
+        padding: '9px 12px', border: '1px solid #41e5dc99', borderRadius: '999px',
+        background: '#06101deF', color: '#c9fbf7', font: '600 12px/1.3 system-ui,sans-serif',
+        letterSpacing: '.04em', boxShadow: '0 4px 24px #0008', pointerEvents: 'none',
+      });
+      (document.documentElement || document.body).append(pageToolBadge);
+    }
+    pageToolBadge.textContent = drawEnabled ? 'MINDVAULT DRAW LAYER · pinch and move' : 'CIRCLE GUIDE · trace around one word';
+    if (drawEnabled) ensureDrawingCanvas();
+    if (cursor) {
+      if (circleSearchEnabled) cursor.dataset.circleGuide = 'true';
+      else delete cursor.dataset.circleGuide;
+    }
+  }
+
+  function ensureDrawingCanvas() {
+    if (drawingCanvas?.isConnected) return drawingCanvas;
+    drawingCanvas = document.createElement('canvas');
+    drawingCanvas.id = 'mindvault-handwriting-layer';
+    drawingCanvas.setAttribute('aria-hidden', 'true');
+    Object.assign(drawingCanvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', zIndex: '2147483646', pointerEvents: 'none' });
+    const resize = () => {
+      if (!drawingCanvas) return;
+      const scale = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      drawingCanvas.width = Math.round(innerWidth * scale);
+      drawingCanvas.height = Math.round(innerHeight * scale);
+      drawingContext = drawingCanvas.getContext('2d');
+      drawingContext?.scale(scale, scale);
+      if (drawingContext) { drawingContext.strokeStyle = '#41e5dc'; drawingContext.lineWidth = 4; drawingContext.lineCap = 'round'; drawingContext.lineJoin = 'round'; drawingContext.shadowColor = '#22d3ee'; drawingContext.shadowBlur = 7; }
+    };
+    (document.documentElement || document.body).append(drawingCanvas);
+    resize();
+    drawingResizeHandler = resize;
+    window.addEventListener('resize', resize);
+    return drawingCanvas;
+  }
+
+  function drawToPointer() {
+    if (!drawEnabled || !drawing || !point || effectRoot) { previousStrokePoint = null; return; }
+    ensureDrawingCanvas();
+    if (!drawingContext) return;
+    const next = { x: point.x * innerWidth, y: point.y * innerHeight };
+    if (previousStrokePoint) {
+      drawingContext.beginPath();
+      drawingContext.moveTo(previousStrokePoint.x, previousStrokePoint.y);
+      drawingContext.quadraticCurveTo(previousStrokePoint.x, previousStrokePoint.y, next.x, next.y);
+      drawingContext.stroke();
+    }
+    previousStrokePoint = next;
+  }
+
+  function wordAtPoint(normalizedPoint) {
+    if (!normalizedPoint || !Number.isFinite(normalizedPoint.x) || !Number.isFinite(normalizedPoint.y)) return '';
+    const x = Math.min(innerWidth - 1, Math.max(0, normalizedPoint.x * innerWidth));
+    const y = Math.min(innerHeight - 1, Math.max(0, normalizedPoint.y * innerHeight));
+    const range = document.caretRangeFromPoint?.(x, y);
+    const node = range?.startContainer;
+    if (!node || node.nodeType !== Node.TEXT_NODE) return '';
+    const text = node.textContent || '';
+    const offset = range.startOffset;
+    const wordMatches = text.matchAll(/[\p{L}\p{N}_'-]+/gu);
+    for (const match of wordMatches) {
+      const start = match.index ?? 0;
+      if (offset >= start && offset <= start + match[0].length) return match[0];
+    }
+    return '';
+  }
+
   function hitTarget() {
     if (!point) return null;
     return document.elementFromPoint(point.x * innerWidth, point.y * innerHeight)?.closest(SELECTABLE) || null;
@@ -234,7 +322,10 @@
     if (message.type === 'MV_CONFIGURE') {
       mode = message.mode === 'face' ? 'face' : 'hand';
       selectionEnabled = message.selectionEnabled === true;
+      drawEnabled = message.drawEnabled === true;
+      circleSearchEnabled = message.circleSearchEnabled === true;
       ensureCursor();
+      updatePageToolLayer();
       sendResponse({ ready: true });
       return false;
     }
@@ -245,6 +336,8 @@
       if (!next || !Number.isFinite(next.x) || !Number.isFinite(next.y)) {
         point = null;
         if (cursor) cursor.style.display = 'none';
+        drawing = false;
+        previousStrokePoint = null;
         clearDwell();
         return false;
       }
@@ -254,6 +347,7 @@
       dot.style.top = `${point.y * innerHeight}px`;
       // Keep camera tracking alive during an effect, but don't draw the cursor over it.
       dot.style.display = effectRoot ? 'none' : 'block';
+      drawToPointer();
       if (!dwellFrame && mode === 'face' && selectionEnabled) dwellFrame = requestAnimationFrame(runDwell);
       else if (mode !== 'face' || !selectionEnabled) clearDwell();
       return false;
@@ -263,7 +357,21 @@
       return false;
     }
     if (message.type === 'MV_SELECT') {
-      if (selectionEnabled && mode === 'hand') clickTarget();
+      if (selectionEnabled && mode === 'hand' && !drawEnabled) clickTarget();
+      return false;
+    }
+    if (message.type === 'MV_DRAW_STATE') {
+      drawing = drawEnabled && message.active === true;
+      previousStrokePoint = null;
+      if (drawing) ensureDrawingCanvas();
+      return false;
+    }
+    if (message.type === 'MV_DRAW_CLEAR') {
+      drawingContext?.clearRect(0, 0, innerWidth, innerHeight);
+      return false;
+    }
+    if (message.type === 'MV_SEARCH_WORD') {
+      sendResponse({ word: wordAtPoint(message.point) });
       return false;
     }
     if (message.type === 'MV_EFFECT') {
@@ -272,11 +380,20 @@
     }
     if (message.type === 'MV_STOP') {
       point = null;
+      drawing = false;
+      previousStrokePoint = null;
       clearDwell();
       if (dwellFrame) cancelAnimationFrame(dwellFrame);
       dwellFrame = 0;
       cursor?.remove();
       cursor = null;
+      pageToolBadge?.remove();
+      pageToolBadge = null;
+      drawingCanvas?.remove();
+      if (drawingResizeHandler) window.removeEventListener('resize', drawingResizeHandler);
+      drawingResizeHandler = null;
+      drawingCanvas = null;
+      drawingContext = null;
       clearEffect();
       return false;
     }

@@ -28,10 +28,20 @@ const SidePanel: React.FC = () => {
   const [active, setActive] = useState(false);
   const [focusCoachEnabled, setFocusCoachEnabled] = useState(false);
   const [spokenReminderEnabled, setSpokenReminderEnabled] = useState(false);
+  const [handsAwayBeepEnabled, setHandsAwayBeepEnabled] = useState(false);
   const [focusCoachAlert, setFocusCoachAlert] = useState('');
+  const [drawMode, setDrawMode] = useState(false);
+  const [circleSearchEnabled, setCircleSearchEnabled] = useState(false);
+  const [searchWord, setSearchWord] = useState('');
   const [status, setStatus] = useState('Connect this tab, then start the camera. Video is processed locally.');
   const [openingCameraHelper, setOpeningCameraHelper] = useState(false);
   const autoConnectAttempted = useRef(false);
+  const beepAudioContext = useRef<AudioContext | null>(null);
+
+  useEffect(() => () => {
+    if (beepAudioContext.current) void beepAudioContext.current.close();
+    beepAudioContext.current = null;
+  }, []);
 
   const speakFocusReminder = useCallback(() => {
     if (!spokenReminderEnabled) return;
@@ -89,7 +99,7 @@ const SidePanel: React.FC = () => {
       await chromeApi.scripting.insertCSS({ target: { tabId: tab.id }, files: ['content-overlay.css'] });
       await chromeApi.scripting.executeScript({ target: { tabId: tab.id }, files: ['content-overlay.js'] });
       targetTab.current = tab.id;
-      await chromeApi.tabs.sendMessage(tab.id, { type: 'MV_CONFIGURE', mode, selectionEnabled });
+      await chromeApi.tabs.sendMessage(tab.id, { type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, circleSearchEnabled });
       setConnected(true);
       setStatus('Connected to this tab. Start the camera to place the pointer over the page.');
     } catch {
@@ -97,7 +107,7 @@ const SidePanel: React.FC = () => {
       targetTab.current = null;
       setStatus('Chrome blocks overlays on some pages (such as chrome://, the Chrome Web Store, and some PDFs). Open a regular website and connect again.');
     }
-  }, [mode, selectionEnabled]);
+  }, [mode, selectionEnabled, drawMode, circleSearchEnabled]);
 
   useEffect(() => {
     if (autoConnectAttempted.current) return;
@@ -121,8 +131,8 @@ const SidePanel: React.FC = () => {
   }, [active, focusCoachEnabled, notifyTabChange]);
 
   useEffect(() => {
-    if (connected) send({ type: 'MV_CONFIGURE', mode, selectionEnabled });
-  }, [connected, mode, selectionEnabled, send]);
+    if (connected) send({ type: 'MV_CONFIGURE', mode, selectionEnabled, drawEnabled: drawMode, circleSearchEnabled });
+  }, [connected, mode, selectionEnabled, drawMode, circleSearchEnabled, send]);
 
   useEffect(() => () => {
     if (targetTab.current && chromeApi) void chromeApi.tabs.sendMessage(targetTab.current, { type: 'MV_STOP' }).catch(() => {});
@@ -134,7 +144,54 @@ const SidePanel: React.FC = () => {
   const scrollPage = useCallback((normalizedDelta: number) => {
     send({ type: 'MV_SCROLL', normalizedDelta });
   }, [send]);
-  const selectAtPointer = useCallback(() => send({ type: 'MV_SELECT' }), [send]);
+  const selectAtPointer = useCallback(() => drawMode ? Promise.resolve(false) : send({ type: 'MV_SELECT' }), [drawMode, send]);
+  const updateDrawState = useCallback((pinching: boolean) => {
+    if (drawMode) void send({ type: 'MV_DRAW_STATE', active: pinching });
+  }, [drawMode, send]);
+  const searchWordAtCircle = useCallback(async (point: { x: number; y: number }) => {
+    const tabId = targetTab.current;
+    if (!tabId || !chromeApi) return;
+    try {
+      const result = await chromeApi.tabs.sendMessage(tabId, { type: 'MV_SEARCH_WORD', point });
+      const candidate = result && typeof result === 'object' && 'word' in result ? (result as { word?: unknown }).word : null;
+      if (typeof candidate === 'string' && candidate.trim()) {
+        setSearchWord(candidate.trim().slice(0, 100));
+        setStatus(`Circle found “${candidate.trim().slice(0, 48)}”. Review it, then choose Search.`);
+      } else setStatus('No word found inside that circle. Try tracing around one word on a regular webpage.');
+    } catch {
+      setStatus('Could not read text under that circle. Reconnect the active page and try again.');
+    }
+  }, []);
+  const searchCircledWord = useCallback(async () => {
+    if (!chromeApi || !searchWord) return;
+    try {
+      await chromeApi.tabs.create({ url: `https://www.google.com/search?q=${encodeURIComponent(searchWord)}`, active: true });
+      setStatus(`Opened a search for “${searchWord}”.`);
+      setSearchWord('');
+    } catch {
+      setStatus('Could not open search. Check your connection and try again.');
+    }
+  }, [searchWord]);
+  const beepForHandsAway = useCallback(() => {
+    setFocusCoachAlert('No hand is visible for a while. This can be a focus change, but the camera cannot tell whether you are touching a phone.');
+    try {
+      const context = beepAudioContext.current;
+      if (!context) return;
+      const play = () => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = 880;
+        gain.gain.value = 0.18;
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start();
+        oscillator.stop(context.currentTime + 0.16);
+      };
+      if (context.state === 'suspended') void context.resume().then(play).catch(() => {});
+      else play();
+    } catch { /* The visual reminder still appears when browser audio is blocked. */ }
+  }, []);
   const triggerEffect = useCallback(async (effect: 'firewall' | 'infinity' | 'kamehameha' | 'bajrang-gun') => {
     const delivered = await send({ type: 'MV_EFFECT', effect });
     if (!delivered) {
@@ -190,8 +247,32 @@ const SidePanel: React.FC = () => {
         <span>Speak “Wake up, fool!” for focus alerts</span>
       </label>
       <p className="pl-5 text-[11px] leading-4 text-slate-500">Optional local browser speech at maximum requested volume. Your device and browser volume control actual loudness. Turn this on only if audible reminders are okay around you.</p>
+      <label className="flex items-start gap-2 text-xs text-slate-300">
+        <input type="checkbox" checked={handsAwayBeepEnabled} disabled={active || !focusCoachEnabled} onChange={event => {
+          const enabled = event.target.checked;
+          setHandsAwayBeepEnabled(enabled);
+          if (enabled && !beepAudioContext.current && typeof window.AudioContext !== 'undefined') {
+            beepAudioContext.current = new window.AudioContext();
+            void beepAudioContext.current.resume().catch(() => {});
+          } else if (!enabled && beepAudioContext.current) {
+            void beepAudioContext.current.close();
+            beepAudioContext.current = null;
+          }
+        }}/>
+        <span>Beep if no hand is visible for 8 seconds</span>
+      </label>
+      <p className="pl-5 text-[11px] leading-4 text-slate-500">Local focus cue only. It cannot detect phone contact; hands may be out of view for other reasons.</p>
       <p className="text-[11px] leading-4 text-slate-500">When enabled, local face landmarks pause hand-pointer actions after both eyes stay closed for about 0.7 seconds; pointing resumes after they reopen. A reminder appears after 1.5 seconds and when you switch tabs. Frames stay on this device. It cannot determine intent or detect a separate phone.</p>
       {focusCoachAlert && <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-300/30 bg-amber-300/10 p-2" role="status" aria-live="polite"><p className="text-xs leading-5 text-amber-100">{focusCoachAlert}</p><button type="button" onClick={() => setFocusCoachAlert('')} aria-label="Dismiss focus reminder" className="rounded px-1 text-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200">×</button></div>}
+    </section>}
+    {mode === 'hand' && <section className="space-y-2 rounded-xl border border-midnight-700 bg-midnight-900 p-3" aria-labelledby="page-tools-title">
+      <h2 id="page-tools-title" className="text-sm font-semibold text-slate-100">Hand pointer page tools</h2>
+      <label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={drawMode} disabled={active} onChange={event => { setDrawMode(event.target.checked); if (event.target.checked) setCircleSearchEnabled(false); setSearchWord(''); }}/><span>Write on page · pinch and drag</span></label>
+      <p className="pl-5 text-[11px] leading-4 text-slate-500">Selecting this opens a transparent drawing layer on the connected page. Start the camera, pinch to put the pen down, then move your hand; release to lift the pen. Strokes are smoothed and Clear removes them.</p>
+      {drawMode && <button type="button" disabled={!connected} onClick={() => void send({ type: 'MV_DRAW_CLEAR' })} className="rounded-lg border border-midnight-700 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-electric">Clear page drawing</button>}
+      <label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={circleSearchEnabled} disabled={active} onChange={event => { setCircleSearchEnabled(event.target.checked); if (event.target.checked) setDrawMode(false); setSearchWord(''); }}/><span>Circle a word to find it on Google</span></label>
+      <p className="pl-5 text-[11px] leading-4 text-slate-500">The connected page shows a circle guide. Trace one complete loop around a word with your index finger and return near where you started. The detector tolerates an imperfect loop; MindVault reads only the word at its center and waits for your confirmation before opening Google.</p>
+      {searchWord && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-300/5 p-2" role="status"><span className="text-xs text-cyan-100">Search “{searchWord}”?</span><button type="button" onClick={() => void searchCircledWord()} className="rounded bg-cyan-300/15 px-2 py-1 text-xs font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">Search</button><button type="button" onClick={() => setSearchWord('')} className="rounded px-2 py-1 text-xs text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">Dismiss</button></div>}
     </section>}
     {mode === 'hand' && <section className="space-y-2 rounded-xl border border-midnight-700 bg-midnight-900 p-3" aria-labelledby="gesture-effects-title">
       <h2 id="gesture-effects-title" className="text-sm font-semibold text-slate-100">Gesture effects · hand mode</h2>
@@ -220,6 +301,11 @@ const SidePanel: React.FC = () => {
       onOpenGeminiTrigger={() => { void openGemini(); }}
       focusCoachEnabled={mode === 'hand' && focusCoachEnabled}
       onFocusAlert={handleFocusAlert}
+      focusAwayReminderEnabled={mode === 'hand' && focusCoachEnabled && handsAwayBeepEnabled}
+      onFocusAwayAlert={beepForHandsAway}
+      onExternalPinchState={updateDrawState}
+      circleSearchEnabled={mode === 'hand' && circleSearchEnabled}
+      onExternalCircle={searchWordAtCircle}
       captureFaceForDomain={false}/>
   </main>;
 };
