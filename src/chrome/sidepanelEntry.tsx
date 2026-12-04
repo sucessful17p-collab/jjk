@@ -422,8 +422,8 @@ const SidePanel: React.FC = () => {
       <h2 id="gesture-effects-title" className="text-sm font-semibold text-slate-100">Gesture effects · hand mode</h2>
       <ul className="space-y-1 text-xs leading-5 text-slate-400">
         <li><strong className="text-orange-200">Firewall Jutsu:</strong> press both palms together upright in Namaste and hold for 1.2 seconds; enter 1234 to close the visual.</li>
-        <li><strong className="text-cyan-200">Infinity:</strong> hold crossed index and middle fingers, trace a circle with one index finger, or hold both open palms apart.</li>
-        <li><strong className="text-cyan-100">Scroll down during Infinity:</strong> keep both palms open and move them upward slowly; scrolling continues under the effect.</li>
+        <li><strong className="text-cyan-200">Infinity:</strong> hold crossed index and middle fingers for 1.3 seconds, or trace a deliberate circle with one index finger. Open palms alone will not activate it.</li>
+        <li><strong className="text-cyan-100">Scroll:</strong> raise index and middle fingers on one hand and move them up or down; this scroll gesture will not activate Infinity.</li>
         <li><strong className="text-violet-200">Kamehameha:</strong> hold both hands close, then thrust them apart.</li>
         <li><strong className="text-violet-100">Open Gemini:</strong> hold a V sign with both hands for 1.1 seconds, or use the button above.</li>
         <li><strong className="text-amber-200">Gum-Gum Bajrang Gun:</strong> keep a closed fist and trace a full circle.</li>

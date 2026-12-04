@@ -116,8 +116,6 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const domainTriggeredRef = useRef(false);
   const domainSignStartedRef = useRef(0);
   const domainSignTriggeredRef = useRef(false);
-  const bothPalmsSinceRef = useRef<number | null>(null);
-  const bothPalmsTriggeredRef = useRef(false);
   const geminiPoseSinceRef = useRef<number | null>(null);
   const geminiPoseTriggeredRef = useRef(false);
   const beamChargeStartedRef = useRef<number | null>(null);
@@ -412,6 +410,10 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             const wristSpan = landmarks && secondHand
               ? Math.hypot(landmarks[0].x - secondHand[0].x, landmarks[0].y - secondHand[0].y)
               : 0;
+            const scrollExtensionMargin = scrollActiveRef.current ? 0.006 : 0.018;
+            const scrollGesture = scrollEnabled && !!landmarks
+              && landmarks[8].y < landmarks[6].y - scrollExtensionMargin
+              && landmarks[12].y < landmarks[10].y - scrollExtensionMargin;
             const openPalm = (hand: typeof landmarks) => [
               [8, 6, 5], [12, 10, 9], [16, 14, 13], [20, 18, 17],
             ].every(([tip, pip, mcp]) => fingerExtended(hand, tip, pip, mcp));
@@ -437,17 +439,6 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             } else {
               namasteSinceRef.current = null;
               namasteTriggeredRef.current = false;
-            }
-            if (bothPalmsOpen && onDomainExpansionTrigger) {
-              bothPalmsSinceRef.current ??= now;
-              if (!bothPalmsTriggeredRef.current && now - bothPalmsSinceRef.current >= 1100) {
-                bothPalmsTriggeredRef.current = true;
-                setStatus('Both open palms held apart. Infinity effect activated; move both hands upward to scroll down.');
-                triggerDomainExpansion();
-              }
-            } else {
-              bothPalmsSinceRef.current = null;
-              bothPalmsTriggeredRef.current = false;
             }
             const bothVSigns = !!landmarks && !!secondHand && wristSpan > 0.32
               && [landmarks, secondHand].every(hand => fingerExtended(hand, 8, 6, 5) && fingerExtended(hand, 12, 10, 9) && curledFingers(hand));
@@ -544,7 +535,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               const indexMiddleCrossed = Math.hypot(landmarks[8].x - landmarks[12].x, landmarks[8].y - landmarks[12].y) < 0.055;
               const indexMiddleExtended = landmarks[8].y < landmarks[6].y - 0.025 && landmarks[12].y < landmarks[10].y - 0.025;
               const ringPinkyCurled = [[16, 14], [20, 18]].every(([tip, pip]) => landmarks[tip].y > landmarks[pip].y - 0.005);
-              if (indexMiddleCrossed && indexMiddleExtended && ringPinkyCurled) {
+              if (!scrollGesture && indexMiddleCrossed && indexMiddleExtended && ringPinkyCurled) {
                 domainSignStartedRef.current ||= now;
                 if (!domainSignTriggeredRef.current && now - domainSignStartedRef.current >= 1300) {
                   domainSignTriggeredRef.current = true;
@@ -645,18 +636,11 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               HandsFreeOverlay.updateCursor({ x: point.x, y: point.y }).catch(() => {});
             }
 
-            const indexPip = landmarks?.[6];
-            const middleTip = landmarks?.[12];
-            const middlePip = landmarks?.[10];
-            const extensionMargin = scrollActiveRef.current ? 0.006 : 0.018;
-            const scrollGesture = scrollEnabled && !!indexPip && !!middleTip && !!middlePip
-              && indexTip.y < indexPip.y - extensionMargin
-              && middleTip.y < middlePip.y - extensionMargin;
             if (scrollGesture) {
               circleSearchPathRef.current = [];
               // Smooth landmark jitter before differencing; otherwise every tiny
               // tracking wobble becomes a visible page nudge.
-              const rawScrollY = (indexTip.y + middleTip.y) / 2;
+              const rawScrollY = (landmarks![8].y + landmarks![12].y) / 2;
               const scrollY = scrollFilterRef.current.filter(rawScrollY, now);
               if (previousScrollYRef.current !== null) {
                 const delta = calculateHandScrollDelta(previousScrollYRef.current, scrollY, window.innerHeight, scrollSensitivityRef.current);
