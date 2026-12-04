@@ -421,7 +421,7 @@ const SidePanel: React.FC = () => {
     {mode === 'hand' && <section className="space-y-2 rounded-xl border border-midnight-700 bg-midnight-900 p-3" aria-labelledby="gesture-effects-title">
       <h2 id="gesture-effects-title" className="text-sm font-semibold text-slate-100">Gesture effects · hand mode</h2>
       <ul className="space-y-1 text-xs leading-5 text-slate-400">
-        <li><strong className="text-orange-200">Firewall Jutsu:</strong> hold a thumbs-up for 1.2 seconds; enter 1234 to close the visual.</li>
+        <li><strong className="text-orange-200">Firewall Jutsu:</strong> press both palms together upright in Namaste and hold for 1.2 seconds; enter 1234 to close the visual.</li>
         <li><strong className="text-cyan-200">Infinity:</strong> hold crossed index and middle fingers, trace a circle with one index finger, or hold both open palms apart.</li>
         <li><strong className="text-cyan-100">Scroll down during Infinity:</strong> keep both palms open and move them upward slowly; scrolling continues under the effect.</li>
         <li><strong className="text-violet-200">Kamehameha:</strong> hold both hands close, then thrust them apart.</li>

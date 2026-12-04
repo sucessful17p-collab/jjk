@@ -108,8 +108,8 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const zoomScaleRef = useRef(zoomScale);
   const zoomModeRef = useRef(false);
   const scrollSensitivityRef = useRef(scrollSensitivity);
-  const thumbsUpSinceRef = useRef<number | null>(null);
-  const thumbsUpTriggeredRef = useRef(false);
+  const namasteSinceRef = useRef<number | null>(null);
+  const namasteTriggeredRef = useRef(false);
   const twistStartedRef = useRef(0);
   const twistLastAngleRef = useRef<number | null>(null);
   const twistTurnsRef = useRef(0);
@@ -127,7 +127,6 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const bajrangPathRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
   const bajrangTriggeredRef = useRef(false);
   const bajrangArmedRef = useRef(false);
-  const previousGestureWristRef = useRef<Point2D | null>(null);
   const circleSearchPathRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
   const circleSearchCooldownRef = useRef(0);
   const handsMissingSinceRef = useRef<number | null>(null);
@@ -420,6 +419,25 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               !!hand && Math.hypot(hand[tip].x - hand[0].x, hand[tip].y - hand[0].y)
                 < Math.hypot(hand[pip].x - hand[0].x, hand[pip].y - hand[0].y) * 1.12);
             const bothPalmsOpen = !!landmarks && !!secondHand && wristSpan > 0.28 && openPalm(landmarks) && openPalm(secondHand);
+            const namastePose = !!landmarks && !!secondHand
+              && wristSpan > 0.015 && wristSpan < 0.24
+              && openPalm(landmarks) && openPalm(secondHand)
+              && [landmarks, secondHand].every(hand => {
+                const fingertipsY = (hand[8].y + hand[12].y + hand[16].y + hand[20].y) / 4;
+                return hand[9].y < hand[0].y - 0.04 && fingertipsY < hand[0].y - 0.12;
+              })
+              && Math.hypot(landmarks[8].x - secondHand[8].x, landmarks[8].y - secondHand[8].y) < 0.18;
+            if (onFirewallJutsuTrigger && namastePose) {
+              namasteSinceRef.current ??= now;
+              if (!namasteTriggeredRef.current && now - namasteSinceRef.current >= 1200) {
+                namasteTriggeredRef.current = true;
+                setStatus('Namaste pose held. Firewall Jutsu activated.');
+                onFirewallJutsuTrigger();
+              }
+            } else {
+              namasteSinceRef.current = null;
+              namasteTriggeredRef.current = false;
+            }
             if (bothPalmsOpen && onDomainExpansionTrigger) {
               bothPalmsSinceRef.current ??= now;
               if (!bothPalmsTriggeredRef.current && now - bothPalmsSinceRef.current >= 1100) {
@@ -446,9 +464,6 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             }
             if (onBajrangGunTrigger && landmarks) {
               const wrist = landmarks[0];
-              const movingWrist = !!previousGestureWristRef.current
-                && Math.hypot(wrist.x - previousGestureWristRef.current.x, wrist.y - previousGestureWristRef.current.y) > 0.018;
-              previousGestureWristRef.current = { x: wrist.x, y: wrist.y };
               const thumbRaised = landmarks[4].y < landmarks[2].y - 0.045;
               const thumbExtendedFromPalm = Math.hypot(landmarks[4].x - landmarks[9].x, landmarks[4].y - landmarks[9].y)
                 > Math.hypot(landmarks[3].x - landmarks[9].x, landmarks[3].y - landmarks[9].y) * 1.08;
@@ -492,29 +507,12 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
                 bajrangTriggeredRef.current = false;
                 bajrangArmedRef.current = false;
               }
-              // Only a still, clearly extended thumb counts for Firewall Jutsu.
-              // A tucked fist or a moving circular wind-up resets the hold timer.
-              if (onFirewallJutsuTrigger) {
-                const curled = [12, 16, 20].every((tip, i) => landmarks[tip].y > landmarks[[10, 14, 18][i]].y - 0.005) && landmarks[8].y > landmarks[6].y - 0.02;
-                if (curled && distinctThumbsUp && !movingWrist) {
-                  thumbsUpSinceRef.current ??= now;
-                  if (!thumbsUpTriggeredRef.current && now - thumbsUpSinceRef.current >= 1200) {
-                    thumbsUpTriggeredRef.current = true;
-                    setStatus('Firewall Jutsu activated by a still thumbs-up.');
-                    onFirewallJutsuTrigger();
-                  }
-                } else {
-                  thumbsUpSinceRef.current = null;
-                  thumbsUpTriggeredRef.current = false;
-                }
-              }
             } else {
               bajrangPathRef.current = [];
               bajrangTriggeredRef.current = false;
               bajrangArmedRef.current = false;
-              previousGestureWristRef.current = null;
-              thumbsUpSinceRef.current = null;
-              thumbsUpTriggeredRef.current = false;
+              namasteSinceRef.current = null;
+              namasteTriggeredRef.current = false;
             }
             if (onKamehamehaTrigger && landmarks && secondHand && !bothPalmsOpen) {
               // Bring both wrists together, hold to charge, then thrust them apart.
