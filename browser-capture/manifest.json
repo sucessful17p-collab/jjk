@@ -5,9 +5,11 @@
   "minimum_chrome_version": "116",
   "description": "Capture source excerpts and use a privacy-conscious hands-free pointer on Chrome web pages.",
   "permissions": ["activeTab", "scripting", "clipboardWrite", "sidePanel", "storage"],
+  "optional_permissions": ["declarativeNetRequest", "alarms"],
   "host_permissions": ["https://storage.googleapis.com/*"],
   "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
   "side_panel": { "default_path": "sidepanel.html" },
+  "background": { "service_worker": "service-worker.js" },
   "action": {
     "default_title": "MindVault Focus Capture & Assistive Tools",
     "default_popup": "popup.html"

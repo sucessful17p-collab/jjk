@@ -6,6 +6,7 @@ import '../ui/index.css';
 interface Tab { id?: number; }
 interface LetterPoint { x: number; y: number; }
 type LearnedLetterTemplates = Record<string, LetterPoint[][]>;
+type CircleCapture = { word: string; excerpt: string; title: string; url: string; scrollY: number };
 interface ChromeApi {
   tabs: {
     query(options: { active: true; lastFocusedWindow: true }): Promise<Tab[]>;
@@ -44,10 +45,13 @@ const SidePanel: React.FC = () => {
   const [smartInk, setSmartInk] = useState(false);
   const [letterRecognition, setLetterRecognition] = useState(false);
   const [trainedLetters, setTrainedLetters] = useState<LearnedLetterTemplates>({});
+  const [trainingLetter, setTrainingLetter] = useState<string | null>(null);
   const [calibrationLetter, setCalibrationLetter] = useState('A');
-  const [pinchPressRatio, setPinchPressRatio] = useState(0.42);
+  const [pinchPressRatio, setPinchPressRatio] = useState(0.23);
   const [circleSearchEnabled, setCircleSearchEnabled] = useState(false);
+  const [circleAction, setCircleAction] = useState<'save' | 'search'>('save');
   const [searchWord, setSearchWord] = useState('');
+  const [pendingCircleCapture, setPendingCircleCapture] = useState<CircleCapture | null>(null);
   const [status, setStatus] = useState('Connect this tab, then start the camera. Video is processed locally.');
   const [openingCameraHelper, setOpeningCameraHelper] = useState(false);
   const autoConnectAttempted = useRef(false);
@@ -55,6 +59,7 @@ const SidePanel: React.FC = () => {
   const trainingLetterRef = useRef<string | null>(null);
   const trainedLettersRef = useRef<LearnedLetterTemplates>({});
   const beepAudioContext = useRef<AudioContext | null>(null);
+  const pendingCircleRef = useRef<CircleCapture | null>(null);
 
   useEffect(() => () => {
     if (beepAudioContext.current) void beepAudioContext.current.close();
@@ -93,6 +98,7 @@ const SidePanel: React.FC = () => {
       if (!message || typeof message !== 'object' || !('type' in message)) return;
       if (message.type === 'MV_LETTER_TRAINING_REJECTED' && targetTab.current === sender.tab?.id) {
         trainingLetterRef.current = null;
+        setTrainingLetter(null);
         setStatus('Sample was too short to learn. Arm it again and draw the letter slowly in one continuous pinch stroke.');
         return;
       }
@@ -106,6 +112,7 @@ const SidePanel: React.FC = () => {
       const next = { ...trainedLettersRef.current, [message.letter]: [...(trainedLettersRef.current[message.letter] || []), points].slice(-3) };
       trainedLettersRef.current = next;
       trainingLetterRef.current = null;
+      setTrainingLetter(null);
       setTrainedLetters(next);
       setStatus(`Saved a local handwriting sample for ${message.letter}. Draw a few more samples for better matching.`);
       const localStorage = chromeApi.storage?.local;
@@ -235,16 +242,26 @@ const SidePanel: React.FC = () => {
   }, [drawMode, drawTool, send]);
   const armLetterSample = useCallback(async () => {
     if (!connected) return;
+    if (!drawMode || drawTool !== 'freehand' || !smartInk || !letterRecognition) {
+      setStatus('Turn on Freehand drawing, Smart Ink, and Correct letters A–Z before recording a sample.');
+      return;
+    }
     trainingLetterRef.current = calibrationLetter;
     const sent = await send({ type: 'MV_ARM_LETTER_SAMPLE', letter: calibrationLetter });
-    if (sent) setStatus(`Ready to learn ${calibrationLetter}. Keep Smart Ink on, pinch-draw it once, then release.`);
-    else trainingLetterRef.current = null;
-  }, [calibrationLetter, connected, send]);
+    if (sent) {
+      setTrainingLetter(calibrationLetter);
+      setStatus(`Ready to learn ${calibrationLetter}. Pinch, draw it in one continuous stroke, then release.`);
+    } else {
+      trainingLetterRef.current = null;
+      setTrainingLetter(null);
+    }
+  }, [calibrationLetter, connected, drawMode, drawTool, letterRecognition, send, smartInk]);
   const clearLetterSamples = useCallback(async () => {
     const empty: LearnedLetterTemplates = {};
     trainedLettersRef.current = empty;
     setTrainedLetters(empty);
     trainingLetterRef.current = null;
+    setTrainingLetter(null);
     const localStorage = chromeApi?.storage?.local;
     if (localStorage) await localStorage.set({ 'mindvault-handwriting-templates-v1': empty }).catch(() => setStatus('Could not clear saved letter samples.'));
     setStatus('Personal letter samples cleared from this extension profile.');
@@ -254,13 +271,59 @@ const SidePanel: React.FC = () => {
     if (!tabId || !chromeApi) return;
     try {
       const result = await chromeApi.tabs.sendMessage(tabId, { type: 'MV_SEARCH_WORD', point });
-      const candidate = result && typeof result === 'object' && 'word' in result ? (result as { word?: unknown }).word : null;
-      if (typeof candidate === 'string' && candidate.trim()) {
-        setSearchWord(candidate.trim().slice(0, 100));
-        setStatus(`Circle found “${candidate.trim().slice(0, 48)}”. Review it, then choose Search.`);
+      const candidate = result && typeof result === 'object' && 'word' in result ? result as { word?: unknown; excerpt?: unknown; title?: unknown; url?: unknown; scrollY?: unknown } : null;
+      if (candidate && typeof candidate.word === 'string' && candidate.word.trim()) {
+        const word = candidate.word.trim().slice(0, 100);
+        if (circleAction === 'save') {
+          const capture: CircleCapture = {
+            word,
+            excerpt: typeof candidate.excerpt === 'string' && candidate.excerpt.trim() ? candidate.excerpt.trim().slice(0, 800) : word,
+            title: typeof candidate.title === 'string' ? candidate.title.slice(0, 300) : 'Saved webpage',
+            url: typeof candidate.url === 'string' ? candidate.url : '',
+            scrollY: Number.isFinite(candidate.scrollY) ? Number(candidate.scrollY) : 0,
+          };
+          pendingCircleRef.current = capture;
+          setPendingCircleCapture(capture);
+          setStatus(`Circle staged “${word}”. Bring both hands together quickly like a clap to save it and set a reading checkpoint.`);
+        } else {
+          setSearchWord(word);
+          setStatus(`Circle found “${word.slice(0, 48)}”. Review it, then choose Search.`);
+        }
       } else setStatus('No word found inside that circle. Try tracing around one word on a regular webpage.');
     } catch {
       setStatus('Could not read text under that circle. Reconnect the active page and try again.');
+    }
+  }, [circleAction]);
+  const confirmCircleCapture = useCallback(async () => {
+    const capture = pendingCircleRef.current;
+    if (!capture || !chromeApi?.storage?.local) return;
+    try {
+      const parsedUrl = new URL(capture.url);
+      if (!['https:', 'http:'].includes(parsedUrl.protocol)) throw new Error('This page cannot be saved as a web source.');
+      const local = chromeApi.storage.local;
+      const sourceKey = 'mindvault-source-trail-v1';
+      const checkpointKey = 'mindvault-reading-checkpoints-v1';
+      const parkingKey = 'mindvault-distraction-parking-v1';
+      const saved = await local.get([sourceKey, checkpointKey, parkingKey]);
+      const sources = Array.isArray(saved[sourceKey]) ? saved[sourceKey] as Array<Record<string, unknown>> : [];
+      const checkpoints = Array.isArray(saved[checkpointKey]) ? saved[checkpointKey] as Array<Record<string, unknown>> : [];
+      const parkedThoughts = Array.isArray(saved[parkingKey]) ? saved[parkingKey] as Array<Record<string, unknown>> : [];
+      const id = globalThis.crypto.randomUUID();
+      const savedAt = Date.now();
+      const reason = 'Saved from a circled passage and clap gesture.';
+      await local.set({
+        [sourceKey]: [...sources, { id, title: capture.title, url: parsedUrl.href, excerpt: capture.excerpt, reason, capturedAt: savedAt }].slice(-200),
+        [checkpointKey]: [...checkpoints, { id, title: capture.title, url: parsedUrl.href, scrollY: Math.max(0, capture.scrollY), selection: capture.excerpt, note: `Circle + clap · ${capture.word}`, savedAt }].slice(-100),
+        [parkingKey]: [...parkedThoughts, { id, text: capture.excerpt, sourceTitle: capture.title, sourceUrl: parsedUrl.href, savedAt, done: false }].slice(-100),
+      });
+      try {
+        await navigator.clipboard.writeText(JSON.stringify({ kind: 'mindvault-web-capture', version: 1, sourceTitle: capture.title, sourceUrl: parsedUrl.href, excerpt: capture.excerpt, excerptTruncated: false, capturedAt: savedAt, reason, captureSignal: 'highlighted_selection' }));
+      } catch { /* Local extension records remain saved if the clipboard is unavailable. */ }
+      pendingCircleRef.current = null;
+      setPendingCircleCapture(null);
+      setStatus(`Saved “${capture.word}” to the parking lot, source trail, and reading checkpoints.`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Could not save the circled passage.');
     }
   }, []);
   const searchCircledWord = useCallback(async () => {
@@ -401,21 +464,27 @@ const SidePanel: React.FC = () => {
         <p className="text-[11px] font-medium text-slate-200">Teach it your handwriting</p>
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-[11px] text-slate-400" htmlFor="letter-sample-target">Sample letter</label>
-          <select id="letter-sample-target" aria-label="Letter to train" value={calibrationLetter} disabled={active} onChange={event => setCalibrationLetter(event.currentTarget.value)} className="rounded border border-midnight-700 bg-midnight-950 px-2 py-1 text-xs text-slate-200">
+          <select id="letter-sample-target" aria-label="Letter to train" value={calibrationLetter} onChange={event => setCalibrationLetter(event.currentTarget.value)} className="rounded border border-midnight-700 bg-midnight-950 px-2 py-1 text-xs text-slate-200">
             {'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter => <option key={letter} value={letter}>{letter}</option>)}
           </select>
-          <button type="button" disabled={!connected || active} onClick={() => void armLetterSample()} className="rounded border border-cyan-300/30 bg-cyan-300/10 px-2 py-1 text-[11px] text-cyan-100 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">Record next stroke</button>
+          <button type="button" disabled={!connected} onClick={() => void armLetterSample()} className="rounded border border-cyan-300/30 bg-cyan-300/10 px-2 py-1 text-[11px] text-cyan-100 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">{trainingLetter ? `Armed for ${trainingLetter} · draw now` : 'Record next stroke'}</button>
           <button type="button" disabled={!Object.keys(trainedLetters).length || active} onClick={() => void clearLetterSamples()} className="rounded border border-midnight-700 px-2 py-1 text-[11px] text-slate-300 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">Clear samples</button>
         </div>
-        <p className="text-[10px] leading-4 text-slate-500">{trainedLetters[calibrationLetter]?.length || 0} examples for {calibrationLetter} · {Object.values(trainedLetters).reduce((sum, samples) => sum + samples.length, 0)} total. Add 2–3 examples for letters it confuses. Samples stay in this browser; camera video is not stored or sent.</p>
+        <p className="text-[10px] leading-4 text-slate-500" aria-live="polite">{trainedLetters[calibrationLetter]?.length || 0} examples for {calibrationLetter} · {Object.values(trainedLetters).reduce((sum, samples) => sum + samples.length, 0)} total. {trainingLetter ? `Now pinch-draw ${trainingLetter} in one continuous stroke and release to save it.` : 'Arm a letter, pinch-draw it in one continuous stroke, and release.'} Samples stay in this browser; camera video is not stored or sent.</p>
       </div>}
       {drawMode && <label className="ml-5 block space-y-1 text-[11px] text-slate-400" htmlFor="page-pen-pinch-sensitivity">
         <span>Pinch sensitivity · increase if pen-down misses; decrease if it triggers too easily</span>
-        <input id="page-pen-pinch-sensitivity" type="range" min="0.30" max="0.58" step="0.01" value={pinchPressRatio} disabled={active} onChange={event => setPinchPressRatio(event.currentTarget.valueAsNumber)} className="block w-full accent-cyan-300" aria-valuetext={`${Math.round((pinchPressRatio - 0.30) / 0.28 * 100)} percent sensitive`}/>
+        <input id="page-pen-pinch-sensitivity" type="range" min="0.14" max="0.36" step="0.01" value={pinchPressRatio} disabled={active} onChange={event => setPinchPressRatio(event.currentTarget.valueAsNumber)} className="block w-full accent-cyan-300" aria-valuetext={`${Math.round((pinchPressRatio - 0.14) / 0.22 * 100)} percent sensitive`}/>
       </label>}
       {drawMode && <button type="button" disabled={!connected} onClick={() => void send({ type: 'MV_DRAW_CLEAR' })} className="rounded-lg border border-midnight-700 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault-electric">Clear page drawing</button>}
-      <label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={circleSearchEnabled} disabled={active} onChange={event => { setCircleSearchEnabled(event.target.checked); if (event.target.checked) setDrawMode(false); setSearchWord(''); }}/><span>Circle a word to find it on Google</span></label>
-      <p className="pl-5 text-[11px] leading-4 text-slate-500">A dashed ring follows your pointer on the connected page. Trace a full loop around one ordinary webpage text word with your index finger and return close to where you started. The detector tolerates some unevenness; it reads the single text word under the loop’s center and waits for your confirmation before opening Google. Text inside images, canvas, or some custom viewers cannot be read.</p>
+      <label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={circleSearchEnabled} disabled={active} onChange={event => { setCircleSearchEnabled(event.target.checked); if (event.target.checked) setDrawMode(false); setSearchWord(''); pendingCircleRef.current = null; setPendingCircleCapture(null); }}/><span>Circle text for quick action</span></label>
+      {circleSearchEnabled && <label className="ml-5 flex items-center gap-2 text-xs text-slate-300">After circle
+        <select aria-label="Action after circling text" value={circleAction} onChange={event => setCircleAction(event.target.value as 'save' | 'search')} className="rounded border border-midnight-700 bg-midnight-950 px-2 py-1 text-slate-200">
+          <option value="save">Clap to save source + checkpoint</option><option value="search">Review, then Google search</option>
+        </select>
+      </label>}
+      <p className="pl-5 text-[11px] leading-4 text-slate-500">Trace a full loop around a word on an ordinary webpage. In save mode, MindVault stages the sentence around its center; bring both hands quickly together like a clap to save it to the local source trail and create a return checkpoint. No audio is recorded. Images, canvas, and some custom viewers cannot be read.</p>
+      {pendingCircleCapture && <div className="space-y-2 rounded-lg border border-cyan-300/25 bg-cyan-300/5 p-2" role="status"><p className="text-xs font-semibold text-cyan-100">Ready to save “{pendingCircleCapture.word}”</p><p className="text-[11px] text-slate-300">{pendingCircleCapture.excerpt}</p><button type="button" onClick={() => { pendingCircleRef.current = null; setPendingCircleCapture(null); setStatus('Circle capture cancelled.'); }} className="rounded px-2 py-1 text-xs text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">Cancel capture</button></div>}
       {searchWord && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-300/5 p-2" role="status"><span className="text-xs text-cyan-100">Search “{searchWord}”?</span><button type="button" onClick={() => void searchCircledWord()} className="rounded bg-cyan-300/15 px-2 py-1 text-xs font-semibold text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">Search</button><button type="button" onClick={() => setSearchWord('')} className="rounded px-2 py-1 text-xs text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200">Dismiss</button></div>}
     </section>}
     {mode === 'hand' && <section className="space-y-2 rounded-xl border border-midnight-700 bg-midnight-900 p-3" aria-labelledby="gesture-effects-title">
@@ -450,6 +519,7 @@ const SidePanel: React.FC = () => {
       onExternalPinchState={updateDrawState}
       circleSearchEnabled={mode === 'hand' && circleSearchEnabled}
       onExternalCircle={searchWordAtCircle}
+      onExternalClapGesture={() => { if (pendingCircleRef.current) void confirmCircleCapture(); }}
       pinchPressRatio={pinchPressRatio}
       captureFaceForDomain={false}/>
   </main>;

@@ -515,15 +515,21 @@
     const caretPosition = document.caretPositionFromPoint?.(x, y);
     const range = document.caretRangeFromPoint?.(x, y);
     const node = caretPosition?.offsetNode ?? range?.startContainer;
-    if (!node || node.nodeType !== Node.TEXT_NODE) return '';
+    if (!node || node.nodeType !== Node.TEXT_NODE) return null;
     const text = node.textContent || '';
     const offset = caretPosition?.offset ?? range?.startOffset ?? 0;
     const wordMatches = text.matchAll(/[\p{L}\p{N}_'-]+/gu);
     for (const match of wordMatches) {
       const start = match.index ?? 0;
-      if (offset >= start && offset <= start + match[0].length) return match[0];
+      if (offset >= start && offset <= start + match[0].length) {
+        const sentenceMatch = [...text.matchAll(/[^.!?\n]+[.!?]?/g)].find(sentence => {
+          const sentenceStart = sentence.index ?? 0;
+          return offset >= sentenceStart && offset <= sentenceStart + sentence[0].length;
+        });
+        return { word: match[0], excerpt: (sentenceMatch?.[0] || text).trim().slice(0, 800) };
+      }
     }
-    return '';
+    return null;
   }
 
   function hitTarget() {
@@ -694,7 +700,8 @@
       return false;
     }
     if (message.type === 'MV_SEARCH_WORD') {
-      sendResponse({ word: wordAtPoint(message.point) });
+      const passage = wordAtPoint(message.point);
+      sendResponse(passage ? { ...passage, title: document.title, url: location.href, scrollY: window.scrollY } : null);
       return false;
     }
     if (message.type === 'MV_EFFECT') {

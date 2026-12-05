@@ -18,6 +18,8 @@ export default defineConfig({
         sidepanel: resolve(root, 'browser-capture/sidepanel.html'),
         handsfree: resolve(root, 'browser-capture/handsfree.html'),
         cameraPermission: resolve(root, 'browser-capture/camera-permission.html'),
+        studyCoach: resolve(root, 'browser-capture/study-coach.html'),
+        studyDesk: resolve(root, 'browser-capture/study-desk.html'),
       },
     },
   },

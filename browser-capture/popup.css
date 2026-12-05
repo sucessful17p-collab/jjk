@@ -1,14 +1,29 @@
 :root { color-scheme: dark; font: 14px/1.5 system-ui, sans-serif; background: #071525; color: #e5edf7; }
 * { box-sizing: border-box; }
-body { width: 340px; margin: 0; }
+body { width: 380px; max-height: 620px; overflow-y: auto; margin: 0; }
 main { padding: 20px; }
 .eyebrow { color: #62d9d0; font: 700 10px/1.2 ui-monospace, monospace; letter-spacing: .14em; }
 h1 { margin: 8px 0; font-size: 20px; }
 .help, .privacy { color: #a8b8ca; font-size: 12px; }
 label { display: block; margin: 16px 0 6px; font-weight: 650; }
-textarea { width: 100%; resize: vertical; border: 1px solid #41536b; border-radius: 9px; background: #0c1d30; color: inherit; padding: 10px; font: inherit; }
-textarea:focus-visible, button:focus-visible { outline: 2px solid #55d8d2; outline-offset: 2px; }
+textarea, input:not([type="checkbox"]) { width: 100%; resize: vertical; border: 1px solid #41536b; border-radius: 9px; background: #0c1d30; color: inherit; padding: 10px; font: inherit; }
+textarea:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid #55d8d2; outline-offset: 2px; }
 button { width: 100%; margin-top: 12px; padding: 11px; border: 0; border-radius: 9px; background: #0d8d88; color: white; font-weight: 700; cursor: pointer; }
+button.secondary { border: 1px solid #41627a; background: #10263a; }
 button:disabled { opacity: .55; cursor: wait; }
 #status { min-height: 38px; color: #8ee8d8; font-size: 12px; }
 .privacy { padding-top: 10px; border-top: 1px solid #27384c; font-size: 11px; }
+.tool-card { margin-top: 18px; padding: 12px; border: 1px solid #273f54; border-radius: 12px; background: #0a1b2c; }
+.tool-card h2 { margin: 0; font-size: 15px; }
+.tool-card .help { margin: 4px 0 8px; }
+.tool-card label { margin-top: 8px; }
+.tool-card input:not([type="checkbox"]) { padding: 8px; font-size: 12px; }
+.saved-list { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.saved-list li { padding: 8px; border-radius: 8px; background: #10263a; font-size: 12px; overflow-wrap: anywhere; }
+.saved-list strong, .saved-list .detail { display: block; }
+.saved-list .detail { margin-top: 3px; color: #a8b8ca; font-size: 11px; }
+.saved-list .quote { margin-top: 6px; color: #d0dde9; }
+.saved-list a { display: inline-block; margin-top: 6px; color: #80e4dc; }
+.tiny-action { width: auto; margin: 7px 0 0; padding: 5px 9px; border: 1px solid #426079; background: #0c1d30; font-size: 11px; }
+.tool-card button.quiet { width: auto; margin: 8px 0 0; padding: 5px 8px; border: 1px solid #30475d; background: transparent; color: #b9c8d7; font-size: 11px; }
+@media (max-width: 390px) { body { width: 340px; } }

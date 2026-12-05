@@ -113,6 +113,10 @@ The **Access & Hands-free** tab adds adjustable text size, high contrast, reduce
 
 **Focused Web Capture** lets Chrome users save a deliberately highlighted passage with its page URL, title, capture time, and their reason for keeping it. The lightweight Manifest V3 companion runs only on toolbar click, stages the excerpt in the clipboard, and MindVault imports it only after a separate user action; local-only summary and tag suggestions preserve the original quote as evidence. Set it up with [Focused Web Capture](docs/FOCUSED_WEB_CAPTURE.md); it does not monitor browsing or transmit page content to cloud.
 
+### Study Desk
+
+Open **Study Desk** from the extension popup to review captures, schedule local flashcards, practice questions, summarize passages, read captures aloud, and run a focus timer. The offline Study Coach includes deterministic worked steps for linear and quadratic equations, 2×2/3×3 determinants, compatible matrix addition/multiplication, small augmented linear systems, and one constant-coefficient first-order ODE form; unsupported problems fall back only to an available on-device model and are never silently sent to cloud AI. The PDF reader opens files locally (up to 50 MB), can index searchable text from PDFs up to 1,000 pages, and saves selected text as a source; scanned image-only pages need OCR, which is not included. Citation drafts accept author, publication date, and publisher details supplied by the user, while Markdown and Anki CSV exports are downloaded locally (Notion import remains a user-initiated Markdown import).
+
 ### Hybrid Trust boundaries
 
 - Cloud second opinion is disabled when Firebase configuration/App Check site key are absent, and errors from project-side App Check enforcement are presented as setup blockers.

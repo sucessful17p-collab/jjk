@@ -8,6 +8,7 @@ const files = [
   ['browser-capture/manifest.json', 'manifest.json'],
   ['browser-capture/popup.html', 'popup.html'],
   ['browser-capture/popup.js', 'popup.js'],
+  ['browser-capture/service-worker.js', 'service-worker.js'],
   ['browser-capture/popup.css', 'popup.css'],
   ['browser-capture/camera-permission.css', 'camera-permission.css'],
   ['browser-capture/camera-permission.js', 'camera-permission.js'],

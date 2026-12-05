@@ -37,6 +37,7 @@ interface Props {
   onExternalPinchState?: (pinching: boolean) => void;
   circleSearchEnabled?: boolean;
   onExternalCircle?: (center: Point2D) => void;
+  onExternalClapGesture?: () => void;
   pinchPressRatio?: number;
   focusAwayReminderEnabled?: boolean;
   onFocusAwayAlert?: () => void;
@@ -74,7 +75,7 @@ function describeStartupError(error: unknown): string {
   return String(error);
 }
 
-export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onExternalPinchState, circleSearchEnabled = false, onExternalCircle, pinchPressRatio = 0.42, focusAwayReminderEnabled = false, onFocusAwayAlert, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, onOpenGeminiTrigger, focusCoachEnabled = false, onFocusAlert, captureFaceForDomain = true, faceGateEnabled = false, faceTemplate = null }, ref) => {
+export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(({ active, dwellEnabled, mode, scrollEnabled, scrollSensitivity, zoomEnabled, zoomScale, onZoomChange, onStatus, onActiveChange, onExternalPointerMove, onExternalScroll, onExternalSelect, onExternalPinchState, circleSearchEnabled = false, onExternalCircle, onExternalClapGesture, pinchPressRatio = 0.42, focusAwayReminderEnabled = false, onFocusAwayAlert, onFirewallJutsuTrigger, onDomainExpansionTrigger, onKamehamehaTrigger, onBajrangGunTrigger, onOpenGeminiTrigger, focusCoachEnabled = false, onFocusAlert, captureFaceForDomain = true, faceGateEnabled = false, faceTemplate = null }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const detectorRef = useRef<FaceLandmarker | null>(null);
@@ -101,6 +102,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const dwellFiredRef = useRef<Element | null>(null);
   const lastStatusRef = useRef('');
   const pinchActiveRef = useRef(false);
+  const pinchCandidateSinceRef = useRef<number | null>(null);
   const scrollActiveRef = useRef(false);
   const previousScrollYRef = useRef<number | null>(null);
   const scrollFilterRef = useRef(new OneEuroFilter(0.9, 0.015, 1));
@@ -127,6 +129,10 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
   const bajrangArmedRef = useRef(false);
   const circleSearchPathRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
   const circleSearchCooldownRef = useRef(0);
+  const clapPreviousSpanRef = useRef<number | null>(null);
+  const clapPreviousTimeRef = useRef(0);
+  const clapArmedRef = useRef(false);
+  const clapCooldownRef = useRef(0);
   const handsMissingSinceRef = useRef<number | null>(null);
   const lastHandsAwayAlertRef = useRef(0);
 
@@ -166,6 +172,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
       onExternalPinchState?.(false);
       if (cursorRef.current) cursorRef.current.style.display = 'none';
       pinchActiveRef.current = false;
+      pinchCandidateSinceRef.current = null;
       scrollActiveRef.current = false;
       setStatus('Focus Mode paused hand controls until both eyes reopen.');
     }
@@ -258,6 +265,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
     dwellTargetRef.current = null;
     dwellFiredRef.current = null;
     pinchActiveRef.current = false;
+    pinchCandidateSinceRef.current = null;
     scrollActiveRef.current = false;
     previousScrollYRef.current = null;
     scrollFilterRef.current.reset();
@@ -373,6 +381,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
         }
         if (cursorRef.current) cursorRef.current.style.display = 'block';
         pinchActiveRef.current = false;
+        pinchCandidateSinceRef.current = null;
         scrollActiveRef.current = false;
         previousScrollYRef.current = null;
         scrollFilterRef.current.reset();
@@ -410,6 +419,24 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             const wristSpan = landmarks && secondHand
               ? Math.hypot(landmarks[0].x - secondHand[0].x, landmarks[0].y - secondHand[0].y)
               : 0;
+            if (onExternalClapGesture && landmarks && secondHand) {
+              const previousSpan = clapPreviousSpanRef.current;
+              const previousTime = clapPreviousTimeRef.current;
+              if (wristSpan > 0.3) clapArmedRef.current = true;
+              else if (clapArmedRef.current && previousSpan !== null
+                && previousSpan - wristSpan > 0.12 && now - previousTime <= 600
+                && wristSpan < 0.18 && now >= clapCooldownRef.current) {
+                clapArmedRef.current = false;
+                clapCooldownRef.current = now + 1400;
+                onExternalClapGesture();
+              }
+              clapPreviousSpanRef.current = wristSpan;
+              clapPreviousTimeRef.current = now;
+            } else {
+              clapPreviousSpanRef.current = null;
+              clapPreviousTimeRef.current = 0;
+              clapArmedRef.current = false;
+            }
             const scrollExtensionMargin = scrollActiveRef.current ? 0.006 : 0.018;
             const scrollGesture = scrollEnabled && !!landmarks
               && landmarks[8].y < landmarks[6].y - scrollExtensionMargin
@@ -575,6 +602,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               setStatus('No hand detected. Keep one hand visible and adjust lighting or camera position.');
               onExternalPinchState?.(false);
               pinchActiveRef.current = false;
+              pinchCandidateSinceRef.current = null;
               circleSearchPathRef.current = [];
               onExternalPointerMove?.(null);
               if (cursorRef.current) cursorRef.current.style.display = 'none';
@@ -589,6 +617,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
                 onExternalPinchState?.(false);
                 onExternalPointerMove?.(null);
                 pinchActiveRef.current = false;
+                pinchCandidateSinceRef.current = null;
               }
               const span = Math.hypot(indexTip.x - secondIndexTip.x, indexTip.y - secondIndexTip.y);
               if (previousHandSpanRef.current === null) previousHandSpanRef.current = span;
@@ -597,6 +626,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
                 const nextScale = adjustGestureZoom(zoomScaleRef.current, spanDelta);
                 previousHandSpanRef.current = span;
                 pinchActiveRef.current = false;
+                pinchCandidateSinceRef.current = null;
                 scrollActiveRef.current = false;
                 if (nextScale !== zoomScaleRef.current) {
                   zoomScaleRef.current = nextScale;
@@ -659,6 +689,7 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
               scrollActiveRef.current = true;
               onExternalPinchState?.(false);
               pinchActiveRef.current = false;
+              pinchCandidateSinceRef.current = null;
               setStatus('Two-finger scroll active. Move your raised fingers up or down to scroll.');
               return;
             }
@@ -683,14 +714,18 @@ export const HandsFreeController = forwardRef<HandsFreeControllerHandle, Props>(
             } else circleSearchPathRef.current = [];
 
             const palmWidth = Math.hypot(landmarks[5].x - landmarks[17].x, landmarks[5].y - landmarks[17].y);
-            const pinching = isPinchGestureWithHysteresis(
+            const pinchCandidate = isPinchGestureWithHysteresis(
               { x: thumbTip.x, y: thumbTip.y },
               { x: indexTip.x, y: indexTip.y },
               palmWidth,
               pinchActiveRef.current,
               pinchPressRatio,
-              Math.min(0.82, pinchPressRatio + 0.2),
+              Math.min(0.48, pinchPressRatio + 0.1),
             );
+            if (pinchCandidate) pinchCandidateSinceRef.current ??= now;
+            else pinchCandidateSinceRef.current = null;
+            const pinching = pinchCandidate && (pinchActiveRef.current
+              || now - (pinchCandidateSinceRef.current ?? now) >= 160);
             if (pinching !== pinchActiveRef.current) onExternalPinchState?.(pinching);
             if (pinching && !pinchActiveRef.current && dwellEnabled) {
               if (onExternalSelect) {

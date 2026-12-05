@@ -14,10 +14,35 @@
     <label for="reason">Why does this matter to you?</label>
     <textarea id="reason" rows="3" maxlength="500" placeholder="For my project on…" required></textarea>
     <button id="capture" type="button">Capture highlighted passage</button>
+    <button id="solve-question" class="secondary" type="button">Save question &amp; get steps</button>
+    <button id="capture-page" class="secondary" type="button">Capture this page for study</button>
+    <button id="study-desk" class="secondary" type="button">Open Study Desk</button>
+    <section class="tool-card" aria-labelledby="parking-title">
+      <h2 id="parking-title">Distraction parking lot</h2>
+      <p class="help">Jot the thought down and get back to this page.</p>
+      <textarea id="parking-thought" rows="2" maxlength="500" placeholder="Remember to…" aria-label="Thought to park for later"></textarea>
+      <button id="park-thought" class="secondary" type="button">Park this thought</button>
+      <ul id="parking-list" class="saved-list" aria-label="Parked thoughts"></ul>
+    </section>
+    <section class="tool-card" aria-labelledby="checkpoint-title">
+      <h2 id="checkpoint-title">Reading checkpoints</h2>
+      <label for="checkpoint-note">Checkpoint note <span>(optional)</span></label>
+      <input id="checkpoint-note" maxlength="180" placeholder="Start here: chapter 4 proof" />
+      <button id="save-checkpoint" class="secondary" type="button">Save this spot</button>
+      <button id="clear-checkpoints" class="quiet" type="button">Clear checkpoints</button>
+      <ul id="checkpoint-list" class="saved-list" aria-label="Saved reading checkpoints"></ul>
+    </section>
+    <section class="tool-card" aria-labelledby="trail-title">
+      <h2 id="trail-title">Source trail</h2>
+      <p class="help">Search the excerpts you’ve captured to see which sources support an idea.</p>
+      <input id="trail-query" maxlength="160" placeholder="Search your captured evidence…" aria-label="Search captured source excerpts" />
+      <button id="clear-trail" class="quiet" type="button">Clear source trail</button>
+      <ul id="trail-list" class="saved-list" aria-label="Captured source evidence"></ul>
+    </section>
     <button id="hands-free" class="secondary" type="button">Use hands-free controls on this tab</button>
     <button id="sign-bridge" class="secondary" type="button">Open Sign Bridge · ASL → Gemini</button>
     <p id="status" role="status" aria-live="polite">Waiting for your capture action.</p>
-    <p class="privacy">Capture reads only the highlighted selection after you press Capture. Hands-free controls open in Chrome’s side panel and connect to this page; the camera starts only after you press Start, and frames are processed locally. Sign Bridge recognizes signs on-device and sends reviewed text to Gemini only after you approve its capsule.</p>
+    <p class="privacy">Capture and Study Coach read only the highlighted selection after you press a button. Parking thoughts, checkpoints, source excerpts, and questions stay in this browser. Study Coach uses on-device inference only; it never sends questions to cloud AI. Hands-free camera frames are processed locally. Sign Bridge sends reviewed text only after capsule approval.</p>
   </main>
   <script src="popup.js"></script>
 </body>
